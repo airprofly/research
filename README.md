@@ -26,8 +26,8 @@ uv run python run.py mode=train model=patchtst data=ett exp_name=patchtst_ett96
 评估与预测：
 
 ```bash
-uv run python run.py mode=eval load_checkpoint_path=outputs/patchtst_ett96/<timestamp>/checkpoints/best.pt data=ett
-uv run python run.py mode=predict load_checkpoint_path=outputs/patchtst_ett96/<timestamp>/checkpoints/best.pt data=ett
+uv run python run.py mode=eval load_checkpoint_path=outputs/patchtst_ett96/<timestamp>/checkpoints/<ckpt_name>_best.pt data=ett
+uv run python run.py mode=predict load_checkpoint_path=outputs/patchtst_ett96/<timestamp>/checkpoints/<ckpt_name>_best.pt data=ett
 ```
 
 运行产物位于 `outputs/<exp_name>/<YYYY-MM-DD_HH-mm-ss>/`，包含配置快照、日志、检查点与预测结果。

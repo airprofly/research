@@ -151,12 +151,12 @@ monitor_mode: min
 运行产物布局：
 
 ```text
-outputs/<exp_name>/<YYYY-MM-DD_HH-mm-ss>/
+outputs/<exp_name>/<YYYY-MM-DD_HH-mm-ss>/   # mode=train 运行目录
 ├── config.yaml          # 最终配置快照
-├── .hydra/              # Hydra 组合快照
 ├── <YYYY-MM-DD_HH-mm-ss>.log   # loguru 文件 handler 输出
-├── predictions/         # predict 模式输出 predictions.npy
-└── checkpoints/         # best.pt / last.pt
+├── checkpoints/         # <model>_<dataset>_seq<seq_len>_pred<pred_len>_hidden<d>_layers<l>_heads<h>_{best,last}.pt
+├── eval/                # mode=eval 写入该训练目录下：config.yaml + 日志
+└── predict/             # mode=predict 写入该训练目录下：config.yaml + 日志 + predictions.npy
 ```
 
 日志初始化（`LoggerConfig`）：
@@ -288,7 +288,7 @@ class BaseTrainer:
     def fit(self) -> TrainHistory: ...
 ```
 
-- `fit()`：执行 train / validate 循环，调用 `task.training_step` / `task.evaluation_step` 获取损失与指标；返回历史指标，保存最优检查点 `checkpoint_dir / "best.pt"` 与 `last.pt`。
+- `fit()`：执行 train / validate 循环，调用 `task.training_step` / `task.evaluation_step` 获取损失与指标；返回历史指标，保存最优检查点 `checkpoint_dir / checkpoint_filename(cfg, "best")` 与 `checkpoint_filename(cfg, "last")`。
 - `BaseTrainer` 只负责反向传播、梯度裁剪、AMP、梯度累积、优化器 / 调度器步进、设备同步、早停、检查点与日志。
 - 每个 epoch 通过 loguru 输出训练 / 验证指标（loss、各指标、lr 等），不单独写指标文件。
 - 早停：监控 `monitor_mode` 方向的 `eval_metric`，连续 `patience` 轮无改善即停。
@@ -313,9 +313,9 @@ uv run python run.py mode=train model=patchtst data=ett exp_name=patchtst_ett96
 # 覆盖任意配置项
 uv run python run.py mode=train data=ett data.pred_len=192 trainer.epochs=50
 # 评估
-uv run python run.py mode=eval ckpt=outputs/patchtst_ett96/<timestamp>/checkpoints/best.pt data=ett
+uv run python run.py mode=eval load_checkpoint_path=outputs/patchtst_ett96/<timestamp>/checkpoints/<ckpt_name>_best.pt data=ett
 # 预测
-uv run python run.py mode=predict ckpt=outputs/patchtst_ett96/<timestamp>/checkpoints/best.pt data=ett
+uv run python run.py mode=predict load_checkpoint_path=outputs/patchtst_ett96/<timestamp>/checkpoints/<ckpt_name>_best.pt data=ett
 ```
 
 - 命令行走 Hydra `key=value` 覆盖，由 `setup_config` 内 `hydra.compose` 统一解析。

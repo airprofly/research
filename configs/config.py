@@ -355,17 +355,31 @@ class Config:
             ValueError: If a section has an unknown ``name``.
         """
         exp_name = str(config_dict.get("exp_name", "expname"))
+        mode = str(config_dict.get("mode", "train"))
+        load_checkpoint_path = config_dict.get("load_checkpoint_path")
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
 
         paths_dict = dict(config_dict.get("paths", {}) or {})
         output_dict = dict(paths_dict.get("output", {}) or {})
         output_root = Path(output_dict.get("output_dir", "./outputs"))
-        output_dict["output_dir"] = str(output_root.joinpath(exp_name, timestamp))
-        paths_dict["output"] = output_dict
+        run_output_dir = output_root.joinpath(exp_name, timestamp)
 
         logging_dict = dict(config_dict.get("logging", {}) or {})
         log_root = Path(logging_dict.get("log_dir", "./outputs"))
-        logging_dict["log_dir"] = str(log_root.joinpath(exp_name, timestamp))
+        run_log_dir = log_root.joinpath(exp_name, timestamp)
+
+        if mode in ("eval", "predict") and load_checkpoint_path:
+            checkpoint_path = Path(str(load_checkpoint_path))
+            run_dir = checkpoint_path.parent.parent
+            mode_dir = run_dir.joinpath(mode)
+            run_output_dir = mode_dir
+            run_log_dir = mode_dir
+            if mode == "predict":
+                output_dict["prediction_dir"] = "."
+
+        output_dict["output_dir"] = str(run_output_dir)
+        paths_dict["output"] = output_dict
+        logging_dict["log_dir"] = str(run_log_dir)
 
         data_dict = dict(config_dict.get("data", {}) or {})
         model_dict = dict(config_dict.get("model", {}) or {})

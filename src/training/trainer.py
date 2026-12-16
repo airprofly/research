@@ -13,7 +13,7 @@ from tqdm import tqdm
 from configs.config import Config
 from src.datasets.base import DataSource
 from src.tasks.base import Batch, StepOutput, Task
-from src.training.checkpoint import save_checkpoint
+from src.training.checkpoint import checkpoint_filename, save_checkpoint
 from src.training.early_stop import EarlyStopping
 from src.training.optim import build_optimizer, build_scheduler
 
@@ -112,7 +112,7 @@ class BaseTrainer:
             improved = stopper.update(val_metrics[eval_metric], epoch)
             unwrapped_model = self.accelerator.unwrap_model(self.model)
             save_checkpoint(
-                self.checkpoint_dir.joinpath("last.pt"),
+                self.checkpoint_dir.joinpath(checkpoint_filename(cfg, "last")),
                 unwrapped_model,
                 cfg,
                 self.data_source.meta,
@@ -121,7 +121,7 @@ class BaseTrainer:
             )
             if improved:
                 save_checkpoint(
-                    self.checkpoint_dir.joinpath("best.pt"),
+                    self.checkpoint_dir.joinpath(checkpoint_filename(cfg, "best")),
                     unwrapped_model,
                     cfg,
                     self.data_source.meta,

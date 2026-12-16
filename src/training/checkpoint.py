@@ -23,6 +23,43 @@ CHECKPOINT_FIELDS = (
 )
 
 
+def checkpoint_filename(cfg: Config, checkpoint_kind: str) -> str:
+    """Build a self-describing checkpoint filename from configuration.
+
+    Pattern: ``<model>_<dataset>_seq<seq_len>_pred<pred_len>_hidden<d>_layers<l>_heads<h>_<kind>.pt``
+    where optional model fields are omitted when absent.
+
+    Args:
+        cfg (Config): Global configuration.
+        checkpoint_kind (str): Checkpoint tag such as ``best`` or ``last``.
+
+    Returns:
+        str: Checkpoint filename.
+    """
+    parts: list[str] = [cfg.model.name]
+    data_path = getattr(cfg.data, "data_path", None)
+    dataset_tag = Path(str(data_path)).stem if data_path else cfg.data.name
+    if dataset_tag:
+        parts.append(dataset_tag)
+    for field_name, label in (
+        ("seq_len", "seq"),
+        ("pred_len", "pred"),
+    ):
+        value = getattr(cfg.data, field_name, None)
+        if value is not None:
+            parts.append(f"{label}{value}")
+    for field_name, label in (
+        ("hidden_dim", "hidden"),
+        ("num_layers", "layers"),
+        ("num_heads", "heads"),
+    ):
+        value = getattr(cfg.model, field_name, None)
+        if value is not None:
+            parts.append(f"{label}{value}")
+    parts.append(checkpoint_kind)
+    return "_".join(parts) + ".pt"
+
+
 def save_checkpoint(
     path: Path,
     model: nn.Module,
