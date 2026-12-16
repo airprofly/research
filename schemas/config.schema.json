@@ -46,7 +46,7 @@
       "description": "Optimizer settings",
       "properties": {
         "optimizer_type": {"type": "string", "enum": ["adam", "adamw", "sgd"], "description": "Optimizer algorithm (default adam)"},
-        "learning_rate": {"type": "number", "description": "Learning rate (default 0.0001)"},
+        "lr": {"type": "number", "description": "Learning rate (default 0.0001)"},
         "weight_decay": {"type": "number", "description": "L2 weight decay (default 0.0)"}
       }
     },

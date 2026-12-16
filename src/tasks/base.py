@@ -9,7 +9,7 @@ import torch
 from torch import nn
 
 from configs.config import TaskConfig
-from datasets.base import DataSource
+from src.datasets.base import DataSource
 
 Batch: TypeAlias = dict[str, torch.Tensor]
 

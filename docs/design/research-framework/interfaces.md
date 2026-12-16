@@ -108,7 +108,7 @@ d_ff: 256
 dropout: 0.2
 head_dropout: 0.0
 revin: true
-channel_indep: true
+channel_independent: true
 ```
 
 若后续新增另一模型（如 `configs/model/dlinear.yaml`），其 yml 写归属该模型的参数（如 `moving_avg`、`individual`）；与 `patchtst.yaml` 共有的 `d_model` 等参数也各写各的，互不影响。
@@ -229,16 +229,16 @@ class BaseModel(nn.Module, ABC):
 - 模型只实现自身网络结构，不强制统一 `forward` 签名；调用方式由对应任务约定：
   - 预测模型（`ForecastModel(BaseModel)`，供 `ForecastingTask` 调用）：`forward(batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]`，输入至少含 `x`、`x_mark`，输出至少含 `pred`，形状 `[batch, pred_len, n_vars]`。
   - 扩散模型（`forward(x_t, t, cond)`）、VLM（`forward(input_ids, pixel_values, labels)` 与 `generate(...)`）等由各自任务约定调用，框架不限定其签名。
-- 构造：`Model(model_cfg, meta)`，不得从配置之外推断数据形状；`channel_indep` 等开关由配置驱动。
+- 构造：`Model(model_cfg, meta)`，不得从配置之外推断数据形状；`channel_independent` 等开关由配置驱动。
 - 模型只读取自己认识的 batch 键，忽略其余键，保证多模态数据源可被单模态模型安全消费。
 - 可训练子集（冻结主干、LoRA / Adapter 等）通过 `requires_grad` 标记，优化器工厂按配置分参数组。
 
-PatchTST 实现内部组件划分：`RevIN`（可开关）→ `Patchify`（`seq_len` 按 `patch_len` / `stride` 切块）→ `TransformerEncoder`（n_layers × [Attention + FFN]，输入加可学习位置编码）→ `FlattenHead`（展平 patch 维度经线性层映射到 `pred_len`）。`channel_indep=true` 时把 `(batch, seq_len, n_vars)` 变换为 `(batch * n_vars, seq_len)` 后共享权重前向。
+PatchTST 实现内部组件划分：`RevIN`（可开关）→ `Patchify`（`seq_len` 按 `patch_len` / `stride` 切块）→ `TransformerEncoder`（n_layers × [Attention + FFN]，输入加可学习位置编码）→ `FlattenHead`（展平 patch 维度经线性层映射到 `pred_len`）。`channel_independent=true` 时把 `(batch, seq_len, n_vars)` 变换为 `(batch * n_vars, seq_len)` 后共享权重前向。
 
 组件归属规则：
 
-- **跨模型公共组件放 `models/layers/`**：`revin.py`（RevIN）、`patching.py`（Patchify 与重叠拼接）、`attention.py` / `transformer.py`（Transformer encoder 与位置编码）、`heads.py`（FlattenHead 等预测头）、`norm.py`（公共归一化层）、后续 `embedding.py` / `projector.py` / `adapter.py`（VLM 视觉投影、LoRA 等）。这些是独立可复用的计算单元，跨模型族共享。
-- **模型目录只放模型自身的结构与组装**：`models/forecasting/patchtst/model.py` 负责按配置拼装上述组件、实现 `channel_indep` 变换、注册 `patchtst` 到模型注册表；不重复实现公共层。
+- **跨模型公共组件放 `src/models/layers/`**：`revin.py`（RevIN）、`patching.py`（Patchify 与重叠拼接）、`attention.py` / `transformer.py`（Transformer encoder 与位置编码）、`heads.py`（FlattenHead 等预测头）、`norm.py`（公共归一化层）、后续 `embedding.py` / `projector.py` / `adapter.py`（VLM 视觉投影、LoRA 等）。这些是独立可复用的计算单元，跨模型族共享。
+- **模型目录只放模型自身的结构与组装**：`src/models/forecasting/patchtst/model.py` 负责按配置拼装上述组件、实现 `channel_independent` 变换、注册 `patchtst` 到模型注册表；不重复实现公共层。
 - 划分判据：被多个模型复用或可脱离模型独立测试的算子抽到 `layers/`；仅服务于单一模型结构的胶水代码留在模型目录，不提前泛化。
 
 ## 任务契约
@@ -263,7 +263,7 @@ class Task(ABC):
 
 首版 `ForecastingTask`（注册名 `forecasting`）：
 
-- `training_step` / `evaluation_step`：调用 `model(batch)` 取 `pred`，按 `task_cfg.loss` 计算损失，按 `task_cfg.metrics` 计算反归一化后的 MSE / MAE（调用 `data_source.inverse_transform`）。
+- `training_step` / `evaluation_step`：调用 `model(batch)` 取 `pred`，按 `task_cfg.loss` 计算损失，按 `task_cfg.metrics` 计算标准化空间的 MSE / MAE（调用 `data_source.inverse_transform`）。
 - `predict`：调用模型前向并反归一化，返回 `{"pred": np.ndarray[N, pred_len, n_vars], "metrics": dict[str, float]}`。
 
 后续任务扩展：
@@ -324,7 +324,7 @@ uv run python run.py mode=predict ckpt=outputs/patchtst_ett96/<timestamp>/checkp
 
 ## 多模态扩展约定
 
-- 新增模态：实现新的 `DataSource`（自带 `collate_fn`），样本字典增加模态键；对应模型在 `models/<族>/` 下实现并在 `layers/` 复用公共组件。
+- 新增模态：实现新的 `DataSource`（自带 `collate_fn`），样本字典增加模态键；对应模型在 `src/models/<族>/` 下实现并在 `src/models/layers/` 复用公共组件。
 - 新增模型族 / 训练目标：实现新的 `Task`（封装损失、指标、推理方式）并注册 `@register_task`；Trainer、日志、配置加载链路保持不变。
 - 新增数据源 / 模型 / 任务时同步新增对应 `DataConfig` / `ModelConfig` / `TaskConfig` 子类与 `configs/{data,model,task}/<name>.yaml`，字段与 dataclass 一一对应；优化器 / 调度器等小体量公共配置直接扩展根 `config.yaml` 的嵌套 section。
-- 指标按任务扩展，注册在 `metrics/`；注册表键名全局唯一，同名注册抛 `ValueError`。
+- 指标按任务扩展，注册在 `src/metrics/`；注册表键名全局唯一，同名注册抛 `ValueError`。

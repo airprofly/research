@@ -53,10 +53,11 @@ class Patchify(nn.Module):
         Returns:
             torch.Tensor: Patches of shape ``[Batch, NumPatches, PatchLen]``.
         """
-        padding_len = self.padding_length(x.shape[-1])
-        x = x.unsqueeze(1)  # [Batch, Length] -> [Batch, 1, Length]
-        x = F.pad(x, (0, padding_len), mode="replicate")  # [Batch, 1, Length + Pad]
-        patches = x.unfold(
-            dimension=-1, size=self.patch_len, step=self.stride
-        )  # [Batch, 1, NumPatches, PatchLen]
-        return patches.squeeze(1)  # [Batch, NumPatches, PatchLen]
+        pad = self.padding_length(x.shape[-1])
+        padded = F.pad(x, (0, pad), mode="replicate")  # [Batch, Length + Pad]
+        start_positions = range(0, padded.shape[-1] - self.patch_len + 1, self.stride)
+        patches = torch.stack(
+            [padded[:, start : start + self.patch_len] for start in start_positions],
+            dim=1,
+        )  # [Batch, NumPatches, PatchLen]
+        return patches

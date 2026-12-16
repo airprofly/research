@@ -8,10 +8,10 @@ from numpy.typing import NDArray
 from torch import nn
 
 from configs.config import ForecastingTaskConfig
-from core.registry import register_task
-from datasets.base import DataSource
-from metrics.ts import compute_metrics
-from tasks.base import Batch, StepOutput, Task
+from src.core.registry import register_task
+from src.datasets.base import DataSource
+from src.metrics.ts import compute_metrics
+from src.tasks.base import Batch, StepOutput, Task
 
 REQUIRED_KEYS = ("x", "x_mark", "y")
 
@@ -20,8 +20,8 @@ class ForecastPrediction(TypedDict):
     """Prediction output of the forecasting task on one batch.
 
     Attributes:
-        pred (NDArray[np.floating]): Inverse-transformed predictions.
-        target (NDArray[np.floating]): Inverse-transformed ground truth.
+        pred (NDArray[np.floating]): Inverse-transformed predictions for export.
+        target (NDArray[np.floating]): Inverse-transformed ground truth for export.
         metrics (dict[str, float]): Metric values on this batch.
     """
 
@@ -32,7 +32,7 @@ class ForecastPrediction(TypedDict):
 
 @register_task("forecasting")
 class ForecastingTask(Task):
-    """Forecast task using a configurable loss and inverse-transformed metrics."""
+    """Forecast task computing loss and metrics in the standardized space."""
 
     def __init__(
         self, task_cfg: ForecastingTaskConfig, data_source: DataSource
@@ -120,22 +120,33 @@ class ForecastingTask(Task):
                 f"ForecastingTask requires keys {REQUIRED_KEYS}; missing: {missing}"
             )
 
-    def _inverse(self, tensor: torch.Tensor) -> NDArray[np.floating]:
-        """Convert a tensor to numpy and invert dataset scaling.
+    @staticmethod
+    def _to_numpy(tensor: torch.Tensor) -> NDArray[np.floating]:
+        """Convert a tensor to a float numpy array without scaling changes.
 
         Args:
             tensor (torch.Tensor): Tensor to convert.
 
         Returns:
+            NDArray[np.floating]: Numpy array on CPU.
+        """
+        return tensor.detach().float().cpu().numpy()
+
+    def _inverse(self, array: NDArray[np.floating]) -> NDArray[np.floating]:
+        """Invert dataset scaling for exported predictions.
+
+        Args:
+            array (NDArray[np.floating]): Array in standardized space.
+
+        Returns:
             NDArray[np.floating]: Array in original scale.
         """
-        array = tensor.detach().float().cpu().numpy()
         return self.data_source.inverse_transform(array)
 
     def _forward_and_score(
         self, model: nn.Module, batch: Batch
     ) -> tuple[StepOutput, NDArray[np.floating], NDArray[np.floating]]:
-        """Run forward pass, loss, and inverse-transformed metrics for one batch.
+        """Run forward pass, loss, and standardized-space metrics for one batch.
 
         Args:
             model (nn.Module): Model to run.
@@ -143,7 +154,7 @@ class ForecastingTask(Task):
 
         Returns:
             tuple[StepOutput, NDArray[np.floating], NDArray[np.floating]]: Step
-            output, inverse-transformed predictions, and targets.
+            output, standardized predictions, and standardized targets.
 
         Raises:
             KeyError: If required batch keys or model output ``pred`` are missing.
@@ -155,7 +166,7 @@ class ForecastingTask(Task):
         pred = output["pred"]
         target = batch["y"]
         loss = self._compute_loss(pred, target)
-        pred_np = self._inverse(pred)
-        target_np = self._inverse(target)
+        pred_np = self._to_numpy(pred)
+        target_np = self._to_numpy(target)
         metrics = compute_metrics(pred_np, target_np, self.task_cfg.metrics)
         return StepOutput(loss=loss, metrics=metrics), pred_np, target_np

@@ -23,7 +23,7 @@ logging:
   file_pattern: "{time:YYYY-MM-DD_HH-mm-ss}.log"
 optimizer:
   optimizer_type: adam
-  learning_rate: 0.0001
+  lr: 0.0001
   weight_decay: 0.0
 scheduler:
   scheduler_type: step

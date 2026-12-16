@@ -16,14 +16,14 @@
 └──────────────────────────────────────────────────────────────┘
             │ 依赖
 ┌──────────────────────────────────────────────────────────────┐
-│ 编排层 training/ BaseTrainer · checkpoint · optimizer 工厂    │
-│ 任务层   tasks/  Task 契约与实现（预测 / 扩散 / VLM 生成）     │
-│ 实验层   metrics/ · outputs 管理                              │
-│ 基础层   core/ registry · config schema · seed               │
+│ 编排层 src/training/ BaseTrainer · checkpoint · optimizer 工厂    │
+│ 任务层   src/tasks/  Task 契约与实现（预测 / 扩散 / VLM 生成）     │
+│ 实验层   src/metrics/ · outputs 管理                              │
+│ 基础层   src/core/ registry · config schema · seed               │
 └──────────────────────────────────────────────────────────────┘
             │ 依赖接口（不依赖具体实现）
 ┌────────────────────────┐  ┌───────────────────────────────┐
-│ 数据层 datasets/       │  │ 模型层 models/                │
+│ 数据层 src/datasets/       │  │ 模型层 src/models/                │
 │  DataSource 注册实现    │  │  BaseModel 注册实现            │
 │  ts/ vision/ text/ ... │  │  layers/ · forecasting/ ·     │
 │                        │  │  diffusion/ · vlm/            │
@@ -32,7 +32,7 @@
 
 - 入口层只负责解析配置、装配对象、启动流程，不含业务逻辑。
 - `BaseTrainer` 只负责所有任务通用的训练基础设施：三个执行阶段（train / validate / test）、accelerate 设备与分布式、AMP、梯度累积、梯度裁剪、优化器 / 调度器步进、早停、检查点与日志，**不感知模型族与训练目标**。
-- **任务层承接各模型族的差异**：预测用 `ForecastingTask`（MSE 损失、反归一化 MSE / MAE、单次前向预测），扩散用 `DiffusionTask`（加噪、噪声调度、噪声预测损失、迭代采样），VLM 用 `VLMGenerationTask`（teacher forcing 损失、自回归生成）。任务通过 `training_step` / `evaluation_step` / `predict` 三个钩子与模型、数据交互。
+- **任务层承接各模型族的差异**：预测用 `ForecastingTask`（MSE 损失、标准化空间 MSE / MAE、单次前向预测），扩散用 `DiffusionTask`（加噪、噪声调度、噪声预测损失、迭代采样），VLM 用 `VLMGenerationTask`（teacher forcing 损失、自回归生成）。任务通过 `training_step` / `evaluation_step` / `predict` 三个钩子与模型、数据交互。
 - 模型层保持纯网络结构，数据层只做数据读取与预处理；同一个模型可配不同任务（如预测 vs 微调），不同模型可复用同一任务（如所有预测模型共用 `ForecastingTask`）。
 - 数据层与模型层互不依赖，分别通过注册表暴露给配置引用。
 
@@ -45,14 +45,13 @@
 | `configs/{data,model,task}/*.yaml` | 配置组：每个数据源 / 模型 / 任务一份，字段与对应 dataclass 一一对应；训练器默认值 `configs/trainer/default.yaml` 单独一组 |
 | `configs/logger_config.py` | `LoggerConfig`：loguru 初始化（tqdm handler + 文件 handler + 全局异常 hook） |
 | `configs/__init__.py` | `setup_config()`（加载 `.env` → Hydra compose → CLI 覆盖 → `init_subsystems`）与 `init_subsystems()`（日志初始化 + `asdict(cfg)` 脱敏后写日志），导入无副作用 |
-| `core/` | 注册表（数据 / 模型 / 任务）、随机种子、路径工具 |
-| `datasets/` | `DataSource` 抽象、通用滑窗数据集、各模态数据源：`ts/`（首版 ett、weather）、`vision/`、`text/`、`multimodal/` 后续扩展、缩放器 / 预处理 |
-| `models/` | `BaseModel` 抽象；`layers/` 放跨模型公共组件（RevIN、Patchify、Attention、TransformerBlock、Embedding、FlattenHead、LoRA / Adapter 等）；按模型族分子目录：`forecasting/patchtst/`、后续 `diffusion/`、`vlm/` |
-| `tasks/` | `Task` 抽象与各模型族任务实现：`forecasting.py`，后续 `diffusion.py`、`vlm_generation.py`；任务自带损失、指标口径与推理逻辑 |
-| `training/` | 通用 `BaseTrainer`、优化器 / 调度器工厂（参数分组、冻结）、检查点、早停、EMA 等回调扩展点 |
-| `metrics/` | 各任务指标：首版时序 MSE / MAE（反归一化口径），后续按任务扩展 |
+| `src/core/` | 注册表（数据 / 模型 / 任务）、随机种子、路径工具 |
+| `src/datasets/` | `DataSource` 契约 `base.py`、缩放器 `scaler.py`、公共时序组件 `window_dataset.py` / `time_features.py` / `csv_source.py`；按数据集分子目录：`ett/`、`weather/`，后续 `vision/`、`text/`、`multimodal/` |
+| `src/models/` | `BaseModel` 抽象；`layers/` 放跨模型公共组件（RevIN、Patchify、Attention、TransformerBlock、Embedding、FlattenHead、LoRA / Adapter 等）；按模型族分子目录：`forecasting/patchtst/`、后续 `diffusion/`、`vlm/` |
+| `src/tasks/` | `Task` 抽象与各模型族任务实现：`forecasting.py`，后续 `diffusion.py`、`vlm_generation.py`；任务自带损失、指标口径与推理逻辑 |
+| `src/training/` | 通用 `BaseTrainer`、优化器 / 调度器工厂（参数分组、冻结）、检查点、早停、EMA 等回调扩展点 |
+| `src/metrics/` | 各任务指标：首版时序 MSE / MAE（标准化空间口径（对齐论文）），后续按任务扩展 |
 | `run.py` | 仓库根目录唯一入口：`cfg = setup_config(...)` 后按 `mode=train / eval / predict` 分流 |
-| `scripts/` | 数据集下载与预处理脚本 |
 | `data/` | 原始与中间数据（gitignore） |
 | `outputs/` | 运行产物（gitignore） |
 | `docs/design/research-framework/` | 设计文档 |
@@ -71,7 +70,7 @@
 
 - `DataSource.build_splits() -> SplitData`，包含 `train` / `val` / `test` 三个 `Dataset`、`collate_fn` 与 `meta`（首版：`n_vars`、`seq_len`、`pred_len`、`freq`、`scalers`；其他模态按需定义）。
 - 缩放器 / 归一化统计只在训练集拟合，对验证 / 测试集复用，并随数据源对象暴露反变换方法。
-- 数据源实现负责读取、切分、预处理与 collate，不感知模型与训练循环。
+- 数据源实现负责读取、切分、预处理与 collate，并在数据文件缺失且声明了下载 URL 时自动下载，不感知模型与训练循环。
 
 ### 模型契约
 

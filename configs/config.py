@@ -105,7 +105,7 @@ class OptimizerConfig:
     """
 
     optimizer_type: Literal["adam", "adamw", "sgd"] = "adam"
-    learning_rate: float = 1e-4
+    lr: float = 1e-4
     weight_decay: float = 0.0
 
 

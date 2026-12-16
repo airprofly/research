@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 from torch.utils.data import Dataset, default_collate
 
-from datasets.scaler import StandardScaler
+from src.datasets.scaler import StandardScaler
 
 
 @dataclass(frozen=True)

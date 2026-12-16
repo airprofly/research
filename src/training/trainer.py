@@ -11,11 +11,11 @@ from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 
 from configs.config import Config
-from datasets.base import DataSource
-from tasks.base import Batch, StepOutput, Task
-from training.checkpoint import save_checkpoint
-from training.early_stop import EarlyStopping
-from training.optim import build_optimizer, build_scheduler
+from src.datasets.base import DataSource
+from src.tasks.base import Batch, StepOutput, Task
+from src.training.checkpoint import save_checkpoint
+from src.training.early_stop import EarlyStopping
+from src.training.optim import build_optimizer, build_scheduler
 
 
 @dataclass
@@ -98,9 +98,9 @@ class BaseTrainer:
         for epoch in range(1, cfg.trainer.epochs + 1):
             train_metrics = self._run_train_epoch(epoch)
             val_metrics = self._run_eval_epoch(self.val_loader, "Validation")
-            learning_rate = float(self.optimizer.param_groups[0]["lr"])  # type: ignore[union-attr]
-            self._log_metrics("train", epoch, train_metrics, learning_rate)
-            self._log_metrics("val", epoch, val_metrics, learning_rate)
+            lr = float(self.optimizer.param_groups[0]["lr"])  # type: ignore[union-attr]
+            self._log_metrics("train", epoch, train_metrics, lr)
+            self._log_metrics("val", epoch, val_metrics, lr)
             history.train.append(train_metrics)
             history.val.append(val_metrics)
             if eval_metric not in val_metrics:
@@ -147,8 +147,8 @@ class BaseTrainer:
             dict[str, float]: Aggregated test metrics.
         """
         metrics = self._run_eval_epoch(self.test_loader, "Test")
-        learning_rate = float(self.optimizer.param_groups[0]["lr"])  # type: ignore[union-attr]
-        self._log_metrics("test", 0, metrics, learning_rate)
+        lr = float(self.optimizer.param_groups[0]["lr"])  # type: ignore[union-attr]
+        self._log_metrics("test", 0, metrics, lr)
         return metrics
 
     def _run_train_epoch(self, epoch: int) -> dict[str, float]:
@@ -247,7 +247,7 @@ class BaseTrainer:
 
     @staticmethod
     def _log_metrics(
-        prefix: str, epoch: int, metrics: dict[str, float], learning_rate: float
+        prefix: str, epoch: int, metrics: dict[str, float], lr: float
     ) -> None:
         """Log epoch metrics via loguru.
 
@@ -255,9 +255,7 @@ class BaseTrainer:
             prefix (str): Split label such as ``train`` or ``val``.
             epoch (int): Epoch index.
             metrics (dict[str, float]): Aggregated metrics.
-            learning_rate (float): Current learning rate.
+            lr (float): Current learning rate.
         """
         parts = " ".join(f"{key}={value:.6f}" for key, value in metrics.items())
-        logger.info(
-            f"[{prefix}] epoch {epoch}: {parts} learning_rate={learning_rate:.6g}"
-        )
+        logger.info(f"[{prefix}] epoch {epoch}: {parts} lr={lr:.6g}")

@@ -28,19 +28,19 @@ def build_optimizer(model: nn.Module, optimizer_cfg: OptimizerConfig) -> Optimiz
     if name == "adam":
         return torch.optim.Adam(
             params,
-            lr=optimizer_cfg.learning_rate,
+            lr=optimizer_cfg.lr,
             weight_decay=optimizer_cfg.weight_decay,
         )
     if name == "adamw":
         return torch.optim.AdamW(
             params,
-            lr=optimizer_cfg.learning_rate,
+            lr=optimizer_cfg.lr,
             weight_decay=optimizer_cfg.weight_decay,
         )
     if name == "sgd":
         return torch.optim.SGD(
             params,
-            lr=optimizer_cfg.learning_rate,
+            lr=optimizer_cfg.lr,
             weight_decay=optimizer_cfg.weight_decay,
         )
     raise ValueError(

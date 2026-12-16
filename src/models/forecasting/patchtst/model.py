@@ -4,10 +4,10 @@ import torch
 from torch import nn
 
 from configs.config import PatchTSTConfig
-from core.registry import register_model
-from datasets.base import DataMeta
-from models.base import BaseModel
-from models.layers import (
+from src.core.registry import register_model
+from src.datasets.base import DataMeta
+from src.models.base import BaseModel
+from src.models.layers import (
     FlattenHead,
     Patchify,
     PositionalEncoding,

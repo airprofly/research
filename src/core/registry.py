@@ -7,8 +7,8 @@ if TYPE_CHECKING:
     from torch import nn
 
     from configs.config import Config
-    from datasets.base import DataMeta, DataSource
-    from tasks.base import Task
+    from src.datasets.base import DataMeta, DataSource
+    from src.tasks.base import Task
 
 T = TypeVar("T")
 

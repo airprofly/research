@@ -6,14 +6,14 @@ import numpy as np
 import torch
 from loguru import logger
 
-import datasets  # noqa: F401  # register data sources
-import models  # noqa: F401  # register models
-import tasks  # noqa: F401  # register tasks
+import src.datasets  # register data sources
+import src.models  # register models
+import src.tasks  # noqa: F401  # register tasks
 from configs import Config, setup_config
-from core.registry import build_data, build_model, build_task
-from core.seed import set_seed
-from training.checkpoint import load_checkpoint
-from training.trainer import BaseTrainer
+from src.core.registry import build_data, build_model, build_task
+from src.core.seed import set_seed
+from src.training.checkpoint import load_checkpoint
+from src.training.trainer import BaseTrainer
 
 CONFIG_PATH = Path(__file__).resolve().parent.joinpath("configs", "config.yaml")
 

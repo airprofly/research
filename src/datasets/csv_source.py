@@ -1,15 +1,19 @@
 """Base data source for CSV files with a leading timestamp column."""
 
 from pathlib import Path
+from typing import ClassVar
+from urllib.error import URLError
+from urllib.request import urlretrieve
 
 import numpy as np
 import pandas as pd
+from loguru import logger
 
 from configs.config import PathsConfig, TimeSeriesDataConfig
-from datasets.base import DataMeta, DataSource, SplitData
-from datasets.scaler import StandardScaler
-from datasets.ts.dataset import WindowDataset
-from datasets.ts.time_features import make_time_features
+from src.datasets.base import DataMeta, DataSource, SplitData
+from src.datasets.scaler import StandardScaler
+from src.datasets.time_features import make_time_features
+from src.datasets.window_dataset import WindowDataset
 
 TRAIN_RATIO = 0.6
 VAL_RATIO = 0.2
@@ -20,7 +24,14 @@ class CSVTimeSeriesDataSource(DataSource):
 
     The first CSV column is parsed as timestamps; all remaining numeric columns
     are treated as channels. Standardization is fitted on the training split.
+
+    Attributes:
+        DOWNLOAD_URLS (dict[str, str]): Mapping from filename to download URL;
+            when a dataset file is missing and its name is listed, it is
+            downloaded automatically before loading.
     """
+
+    DOWNLOAD_URLS: ClassVar[dict[str, str]] = {}
 
     def __init__(self, data_cfg: TimeSeriesDataConfig, paths_cfg: PathsConfig) -> None:
         """Load the CSV file, validate its length, and prepare meta.
@@ -36,10 +47,7 @@ class CSVTimeSeriesDataSource(DataSource):
         self.data_cfg = data_cfg
         raw_data_path = Path(paths_cfg.data_dir).joinpath(Path(str(data_cfg.data_path)))
         if not raw_data_path.exists():
-            raise FileNotFoundError(
-                f"Dataset file not found: {raw_data_path}. "
-                "Run scripts/download_data.py or place the CSV under data/."
-            )
+            self._download_if_configured(raw_data_path)
         frame = pd.read_csv(raw_data_path)
         if frame.shape[1] < 2:
             raise ValueError(
@@ -67,6 +75,37 @@ class CSVTimeSeriesDataSource(DataSource):
             n_y_mark=self.time_features.shape[1],
             scaler=None,
         )
+
+    def _download_if_configured(self, data_path: Path) -> None:
+        """Download the missing dataset file when a URL is registered.
+
+        Args:
+            data_path (Path): Expected dataset file path.
+
+        Raises:
+            FileNotFoundError: If no download URL is registered for this file.
+        """
+        url = self.DOWNLOAD_URLS.get(data_path.name)
+        if url is None:
+            available = ", ".join(sorted(self.DOWNLOAD_URLS)) or "<none>"
+            raise FileNotFoundError(
+                f"Dataset file not found: {data_path}. "
+                f"Place the CSV under {data_path.parent} or register a download URL "
+                f"(available: {available})."
+            )
+        data_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = data_path.with_name(data_path.name + ".part")
+        logger.info(f"Downloading dataset file: {url} -> {data_path}")
+        try:
+            urlretrieve(url, temporary_path)
+        except (URLError, OSError) as error:
+            if temporary_path.exists():
+                temporary_path.unlink()
+            raise RuntimeError(
+                f"Failed to download {url} to {data_path}: {error}"
+            ) from error
+        temporary_path.replace(data_path)
+        logger.success(f"Downloaded dataset file: {data_path}")
 
     def build_splits(self) -> SplitData:
         """Split chronologically, fit scaler on train, and build window datasets.

@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from configs.config import Config
-from datasets.base import DataMeta
+from src.datasets.base import DataMeta
 
 CHECKPOINT_FIELDS = (
     "model_state_dict",
