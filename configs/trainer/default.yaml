@@ -1,0 +1,6 @@
+epochs: 100
+patience: 10
+grad_clip_norm: 1.0
+use_amp: true
+eval_metric: mse
+monitor_mode: min

@@ -1,0 +1,328 @@
+# --- Python ---
+**/__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.py.class
+.Python
+*.egg
+*.egg-info/
+.eggs/
+dist/
+pip-log.txt
+pip-delete-this-directory.txt
+pip-wheel-metadata/
+__pypackages__/
+*.whl
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Python: notebooks ---
+.ipynb_checkpoints/
+
+# --- Python: virtual environments ---
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+.venv
+venv/
+env/
+ENV/
+.conda-env/
+
+# --- Python: tool caches ---
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.pytest_cache/
+.tox/
+.nox/
+.hypothesis/
+.dmypy.json
+
+# --- Node.js / Front-end ---
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/cache
+.yarn/install-state.gz
+.pnp.*
+*.tsbuildinfo
+.next/
+.nuxt/
+.svelte-kit/
+.turbo/
+.parcel-cache/
+.eslintcache
+.stylelintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+.playwright-mcp/
+playwright/.auth/
+ms-playwright/
+
+# --- Java / JVM ---
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+HELP.md
+.mvn/wrapper/maven-wrapper.jar
+.gradle/
+*.hprof
+hs_err_pid*.log
+replay_pid*.log
+
+# --- C / C++ ---
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+*.app
+*.bc
+*.dSYM/
+*.profraw
+*.profdata
+
+# --- C / C++: coverage ---
+gcov
+*.gcda
+*.gcno
+*.gcov
+coverage.info
+
+# --- Go ---
+# Binaries and test executables
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+__debug_bin*
+
+# Build output
+bin/
+
+# Coverage and profiles
+*.out
+coverage.out
+coverage.html
+coverage.txt
+*.coverprofile
+*.prof
+*.pprof
+
+# Go workspace files
+go.work
+go.work.sum
+
+# Dependency directories (uncomment to ignore vendored dependencies)
+# vendor/
+
+# --- LaTeX ---
+.build/*
+build/*
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.idx
+*.ilg
+*.ind
+*.lof
+*.lot
+*.nav
+*.run.xml
+*.snm
+*.synctex.gz
+*.synctex(busy)
+*.toc
+*.xdv
+*.glo
+*.gls
+*.glg
+*.ist
+*.acn
+*.acr
+*.alg
+*.loa
+
+# --- Build output: CMake ---
+install/
+target/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.cmake
+!CMakeLists.txt
+CTestTestfile.cmake
+_deps/
+
+# --- Model & data files ---
+# Training checkpoints and exported models are not tracked;
+# re-train or re-export them after cloning.
+*.pt
+*.pth
+*.data
+*.onnx
+*.npz
+*.npy
+*.safetensors
+*.ckpt
+*.gguf
+*.h5
+
+# --- ML: experiment logs ---
+wandb/
+mlruns/
+lightning_logs/
+*.tfevents.*
+
+# --- Logs ---
+logs/
+**/logs/
+*.log
+
+# --- Temporary files ---
+Testing/
+Temporary/
+tmp/
+temp/
+*.tmp
+*.bak
+*.orig
+*.rej
+*.pid
+*.sock
+
+# --- Crash dumps ---
+core.[0-9]*
+*.dmp
+
+# --- Office lock files ---
+# Word / LibreOffice 打开文档时生成的临时锁文件
+~$*
+.~lock.*#
+
+# --- IDE: JetBrains ---
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# --- IDE: Visual Studio Code ---
+.vscode/
+.history/
+
+# --- IDE: Visual Studio ---
+.vs/
+*.suo
+*.user
+
+# --- IDE: Eclipse / STS ---
+.project
+.classpath
+.factorypath
+.settings/
+.springBeans
+.sts4-cache
+.apt_generated
+
+# --- IDE: NetBeans ---
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+
+# --- Editor: Sublime Text ---
+*.sublime-project
+*.sublime-workspace
+
+# --- Editor: Vim ---
+*.swp
+*.swo
+*~
+
+# --- Editor: Fleet ---
+.fleet/
+
+# --- Editor: Obsidian ---
+.obsidian/
+.trash/
+
+# --- OS: macOS ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+.TemporaryItems/
+.DocumentRevisions-V100/
+.VolumeIcon.icns
+.apdisk
+.com.apple.timemachine.donotpresent
+
+# --- OS: Windows ---
+Thumbs.db
+ehthumbs.db
+desktop.ini
+Desktop.ini
+*.lnk
+$RECYCLE.BIN/
+
+# --- OS: Linux ---
+.Trash-*
+.fuse_hidden*
+.nfs*
+
+# --- Private config & credentials ---
+config.json
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.jks
+*.keystore
+.netrc
+.htpasswd
+secrets/
+credentials/
+
+# --- Infrastructure: Terraform ---
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# --- Claude Code ---
+.claude/settings.local.json
+.claude/worktrees/
+.cache/
+
+# --- research outputs ---
+outputs/
+data/
+
+# --- remote run helper ---
+run_remote.sh

@@ -1,0 +1,5 @@
+name: forecasting
+loss: mse
+metrics:
+  - mse
+  - mae

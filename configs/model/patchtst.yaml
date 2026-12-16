@@ -1,0 +1,11 @@
+name: patchtst
+patch_len: 16
+patch_stride: 8
+hidden_dim: 128
+num_heads: 16
+num_layers: 3
+ff_hidden_dim: 256
+dropout: 0.2
+head_dropout: 0.0
+use_revin: true
+channel_independent: true
