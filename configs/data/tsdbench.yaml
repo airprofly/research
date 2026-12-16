@@ -1,0 +1,7 @@
+name: tsdbench
+dataset: Mosqlimate_Dengue
+task: cases_log_forecasting
+batch_size: 128
+num_workers: 0
+max_train_samples: 0
+max_val_samples: 0

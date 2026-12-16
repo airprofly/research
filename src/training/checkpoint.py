@@ -38,7 +38,12 @@ def checkpoint_filename(cfg: Config, checkpoint_kind: str) -> str:
     """
     parts: list[str] = [cfg.model.name]
     data_path = getattr(cfg.data, "data_path", None)
-    dataset_tag = Path(str(data_path)).stem if data_path else cfg.data.name
+    dataset_tag = getattr(cfg.data, "dataset", None) or (
+        Path(str(data_path)).stem if data_path else cfg.data.name
+    )
+    task_tag = getattr(cfg.data, "task", None)
+    if task_tag:
+        dataset_tag = f"{dataset_tag}_{task_tag}"
     if dataset_tag:
         parts.append(dataset_tag)
     for field_name, label in (

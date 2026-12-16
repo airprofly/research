@@ -217,6 +217,27 @@ class WeatherConfig(TimeSeriesDataConfig):
 
 
 @dataclass(frozen=True, kw_only=True)
+class TSDBenchConfig(DataConfig):
+    """Configuration for TSDBench forecasting tasks.
+
+    Attributes:
+        name (str): Registered data-source name, fixed to ``tsdbench``.
+        dataset (str): TSDBench dataset directory name.
+        task (str): TSDBench task id.
+        max_train_samples (int): Positive value samples this many windows with
+            replacement per epoch; zero enumerates all training windows.
+        max_val_samples (int): Positive value evaluates early stopping on a
+            fixed random subset of validation windows; zero uses the full split.
+    """
+
+    name: Literal["tsdbench"] = "tsdbench"
+    dataset: str = "Mosqlimate_Dengue"
+    task: str = "cases_log_forecasting"
+    max_train_samples: int = 0
+    max_val_samples: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
 class ModelConfig:
     """Base class for model configurations.
 
@@ -410,6 +431,7 @@ class Config:
 _DATA_CONFIGS: dict[str, type[DataConfig]] = {
     "ett": ETTConfig,
     "weather": WeatherConfig,
+    "tsdbench": TSDBenchConfig,
 }
 _MODEL_CONFIGS: dict[str, type[ModelConfig]] = {
     "patchtst": PatchTSTConfig,
