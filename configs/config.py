@@ -119,7 +119,7 @@ class SchedulerConfig:
         gamma (float): Multiplicative decay factor for StepLR, default 0.5.
     """
 
-    scheduler_type: Literal["step", "none"] = "step"
+    scheduler_type: Literal["type3", "step", "none"] = "type3"
     step_size: int = 50
     decay_gamma: float = 0.5
 
@@ -242,6 +242,7 @@ class PatchTSTConfig(ModelConfig):
         dropout (float): Encoder dropout, default 0.2.
         head_dropout (float): Prediction head dropout, default 0.0.
         use_revin (bool): Whether to apply RevIN instance normalization, default True.
+        revin_affine (bool): Whether RevIN learns affine weight and bias, default False.
         channel_independent (bool): Whether channels share weights independently, default True.
     """
 
@@ -255,6 +256,7 @@ class PatchTSTConfig(ModelConfig):
     dropout: float = 0.2
     head_dropout: float = 0.0
     use_revin: bool = True
+    revin_affine: bool = False
     channel_independent: bool = True
 
 

@@ -16,3 +16,16 @@ class ETTDataSource(CSVTimeSeriesDataSource):
     DOWNLOAD_URLS: ClassVar[dict[str, str]] = {
         name: ETT_BASE_URL + name for name in ETT_FILES
     }
+
+    def _split_borders(self, num_timesteps: int) -> tuple[int, int, int]:
+        """Use official ETT 12/4/4-month split borders.
+
+        Args:
+            num_timesteps (int): Total number of timesteps in the series.
+
+        Returns:
+            tuple[int, int, int]: Exclusive slice end indices for train, val, test.
+        """
+        points_per_day = 24 if self.data_cfg.freq == "h" else 24 * 6
+        month = 30 * points_per_day
+        return 12 * month, 16 * month, 20 * month

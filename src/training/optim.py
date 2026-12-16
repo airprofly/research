@@ -64,6 +64,11 @@ def build_scheduler(
         ValueError: If the scheduler name is unsupported.
     """
     name = scheduler_cfg.scheduler_type
+    if name == "type3":
+        return torch.optim.lr_scheduler.LambdaLR(
+            optimizer,
+            lr_lambda=lambda epoch: 1.0 if epoch < 3 else 0.9 ** (epoch - 3),
+        )
     if name == "step":
         return torch.optim.lr_scheduler.StepLR(
             optimizer,
@@ -73,5 +78,5 @@ def build_scheduler(
     if name == "none":
         return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lambda _: 1.0)
     raise ValueError(
-        f"Unknown scheduler {scheduler_cfg.scheduler_type!r}; available: step, none"
+        f"Unknown scheduler {scheduler_cfg.scheduler_type!r}; available: type3, step, none"
     )

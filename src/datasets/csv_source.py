@@ -114,8 +114,7 @@ class CSVTimeSeriesDataSource(DataSource):
             SplitData: Train, validation, and test window datasets.
         """
         num_timesteps = len(self.values)
-        train_end = int(num_timesteps * TRAIN_RATIO)
-        val_end = int(num_timesteps * (TRAIN_RATIO + VAL_RATIO))
+        train_end, val_end, test_end = self._split_borders(num_timesteps)
         train_raw = self.values[:train_end]
         if self.data_cfg.scale:
             self.scaler = StandardScaler().fit(train_raw)
@@ -132,6 +131,8 @@ class CSVTimeSeriesDataSource(DataSource):
             n_y_mark=self.meta.n_y_mark,
             scaler=self.scaler,
         )
+        val_start = max(train_end - self.seq_len, 0)
+        test_start = max(val_end - self.seq_len, 0)
         train_ds = WindowDataset(
             scaled[:train_end],
             self.time_features[:train_end],
@@ -139,15 +140,31 @@ class CSVTimeSeriesDataSource(DataSource):
             self.pred_len,
         )
         val_ds = WindowDataset(
-            scaled[train_end:val_end],
-            self.time_features[train_end:val_end],
+            scaled[val_start:val_end],
+            self.time_features[val_start:val_end],
             self.seq_len,
             self.pred_len,
         )
         test_ds = WindowDataset(
-            scaled[val_end:], self.time_features[val_end:], self.seq_len, self.pred_len
+            scaled[test_start:test_end],
+            self.time_features[test_start:test_end],
+            self.seq_len,
+            self.pred_len,
         )
         return SplitData(train=train_ds, val=val_ds, test=test_ds)
+
+    def _split_borders(self, num_timesteps: int) -> tuple[int, int, int]:
+        """Return chronological split borders ``(train_end, val_end, test_end)``.
+
+        Args:
+            num_timesteps (int): Total number of timesteps in the series.
+
+        Returns:
+            tuple[int, int, int]: Exclusive slice end indices for train, val, test.
+        """
+        train_end = int(num_timesteps * TRAIN_RATIO)
+        val_end = int(num_timesteps * (TRAIN_RATIO + VAL_RATIO))
+        return train_end, val_end, num_timesteps
 
     def inverse_transform(self, arr: np.ndarray) -> np.ndarray:
         """Invert standardization on an array with channel dimension last.

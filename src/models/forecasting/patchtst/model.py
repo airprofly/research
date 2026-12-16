@@ -28,7 +28,7 @@ class PatchTST(BaseModel):
             meta (DataMeta): Dataset metadata with channel count and window lengths.
 
         Raises:
-            ValueError: If ``channel_independent`` is disabled (unsupported in this version).
+            ValueError: If ``channel_independent`` is disabled (unsupported).
         """
         super().__init__()
         if not model_cfg.channel_independent:
@@ -45,7 +45,7 @@ class PatchTST(BaseModel):
         num_patches = self.patchify.num_patches(self.seq_len)
         self.patch_embedding = nn.Linear(model_cfg.patch_len, model_cfg.hidden_dim)
         self.positional_encoding = PositionalEncoding(model_cfg.hidden_dim)
-        self.encoder_dropout = nn.Dropout(model_cfg.dropout)
+        self.embedding_dropout = nn.Dropout(model_cfg.dropout)
         self.encoder = build_transformer_encoder(
             d_model=model_cfg.hidden_dim,
             n_heads=model_cfg.num_heads,
@@ -59,7 +59,11 @@ class PatchTST(BaseModel):
             pred_len=self.pred_len,
             dropout=model_cfg.head_dropout,
         )
-        self.revin: RevIN | None = RevIN(meta.n_vars) if model_cfg.use_revin else None
+        self.revin: RevIN | None = (
+            RevIN(meta.n_vars, affine=model_cfg.revin_affine)
+            if model_cfg.use_revin
+            else None
+        )
 
     def forward(self, batch: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
         """Forecast future values from a batch containing ``x``.
@@ -73,7 +77,7 @@ class PatchTST(BaseModel):
 
         Raises:
             KeyError: If ``x`` is missing from the batch.
-            ValueError: If the sequence length or channel count does not match meta.
+            ValueError: If sequence length or channel count does not match meta.
         """
         if "x" not in batch:
             raise KeyError("PatchTST expects key 'x' in batch")
@@ -90,22 +94,23 @@ class PatchTST(BaseModel):
         stats: tuple[torch.Tensor, torch.Tensor] | None = None
         if self.revin is not None:
             x, stats = self.revin.norm(x)
-        flattened_series = x.permute(0, 2, 1).reshape(
+        flattened = x.permute(0, 2, 1).reshape(
             batch_size * n_vars, seq_len
         )  # [Batch, SeqLen, Channels] -> [Batch * Channels, SeqLen]
-        patches = self.patchify(
-            flattened_series
-        )  # [Batch * Channels, NumPatches, PatchLen]
-        tokens = self.patch_embedding(patches)  # [Batch * Channels, NumPatches, DModel]
-        tokens = self.encoder_dropout(tokens)
+        patches = self.patchify(flattened)  # [Batch * Channels, NumPatches, PatchLen]
+        tokens = self.patch_embedding(
+            patches
+        )  # [Batch * Channels, NumPatches, HiddenDim]
         tokens = self.positional_encoding(tokens)
-        encoded = self.encoder(tokens)  # [Batch * Channels, NumPatches, DModel]
-        pred = self.head(encoded)  # [Batch * Channels, PredLen]
-        pred = pred.reshape(
-            batch_size, n_vars, self.pred_len
+        tokens = self.embedding_dropout(tokens)
+        encoded = self.encoder(tokens)  # [Batch * Channels, NumPatches, HiddenDim]
+        encoded = encoded.reshape(
+            batch_size, n_vars, encoded.size(1), encoded.size(2)
         ).permute(
-            0, 2, 1
-        )  # [Batch * Channels, PredLen] -> [Batch, Channels, PredLen] -> [Batch, PredLen, Channels]
+            0, 1, 3, 2
+        )  # [Batch * Channels, NumPatches, HiddenDim] -> [Batch, Channels, HiddenDim, NumPatches]
+        pred = self.head(encoded)  # [Batch, Channels, PredLen]
+        pred = pred.permute(0, 2, 1)  # [Batch, PredLen, Channels]
         if self.revin is not None and stats is not None:
             pred = self.revin.denorm(pred, stats)
-        return {"pred": pred}  # [Batch, PredLen, Channels]
+        return {"pred": pred}
