@@ -326,3 +326,4 @@ data/
 
 # --- remote run helper ---
 run_remote.sh
+scripts/run_tsdbench_suite.sh
