@@ -1,42 +1,40 @@
 """Supervised forecasting task."""
 
-from typing import TypedDict
+from collections.abc import Mapping
+from typing import NamedTuple, cast
 
 import numpy as np
 import torch
 from numpy.typing import NDArray
 from torch import nn
 
-from configs.config import ForecastingTaskConfig
-from src.core.registry import register_task
-from src.datasets.base import DataSource
-from src.metrics.ts import compute_metrics
-from src.tasks.base import Batch, StepOutput, Task
+from src.config.task import ForecastingTaskConfig
+from src.data.base import DataSource
+from src.data.samples import MultimodalBatch
+from src.data.specs import TIME_SERIES_MODALITY, TIME_SERIES_TARGET_Y
+from src.metrics import compute_metrics
+from src.models.forecasting.contracts import ForecastOutput
+from src.tasks.base import StepOutput, Task
+from src.tasks.registry import TASK_REGISTRY
 
-REQUIRED_KEYS = ("x", "x_mark", "y")
 
-
-class ForecastPrediction(TypedDict):
-    """Prediction output of the forecasting task on one batch.
+class ForecastPrediction(NamedTuple):
+    """Forecasting task inference output for one batch.
 
     Attributes:
         pred (NDArray[np.floating]): Inverse-transformed predictions for export.
-        target (NDArray[np.floating]): Inverse-transformed ground truth for export.
-        metrics (dict[str, float]): Metric values on this batch.
+        metrics (Mapping[str, torch.Tensor]): Scalar metric tensors on device.
     """
 
     pred: NDArray[np.floating]
-    target: NDArray[np.floating]
-    metrics: dict[str, float]
+    metrics: Mapping[str, torch.Tensor]
 
 
-@register_task("forecasting")
-class ForecastingTask(Task):
+@TASK_REGISTRY.register("forecasting")
+class ForecastingTask(Task[MultimodalBatch, ForecastPrediction]):
     """Forecast task computing loss and metrics in the standardized space."""
 
-    def __init__(
-        self, task_cfg: ForecastingTaskConfig, data_source: DataSource
-    ) -> None:
+    def __init__(self, task_cfg: ForecastingTaskConfig, data_source: DataSource) -> None:
         """Initialize the forecasting task.
 
         Args:
@@ -46,44 +44,73 @@ class ForecastingTask(Task):
         super().__init__(task_cfg, data_source)
         self.task_cfg: ForecastingTaskConfig = task_cfg
 
-    def training_step(self, model: nn.Module, batch: Batch) -> StepOutput:
+    def metric_names(self) -> tuple[str, ...]:
+        """Return metric names configured for this forecasting task.
+
+        Returns:
+            tuple[str, ...]: Configured metrics as plain strings.
+        """
+        return tuple(str(metric) for metric in self.task_cfg.metrics)
+
+    def batch_size(self, batch: MultimodalBatch) -> int:
+        """Return the number of samples in a forecasting batch.
+
+        Args:
+            batch (MultimodalBatch): Batch from the data loader.
+
+        Returns:
+            int: Batch size.
+        """
+        return batch.batch_size
+
+    def training_step(self, model: nn.Module, batch: MultimodalBatch) -> StepOutput:
         """Compute loss and metrics for one training batch.
 
         Args:
             model (nn.Module): Model being trained.
-            batch (Batch): Batch with ``x``, ``x_mark``, and ``y``.
+            batch (MultimodalBatch): Multimodal forecasting batch.
 
         Returns:
-            StepOutput: Loss tensor and scalar metrics.
+            StepOutput: Loss tensor with empty metrics for the training step.
         """
-        step_output, _, _ = self._forward_and_score(model, batch)
-        return step_output
+        pred, target = self._forward(model, batch)
+        return StepOutput(loss=self._compute_loss(pred, target), metrics={})
 
-    def evaluation_step(self, model: nn.Module, batch: Batch) -> StepOutput:
+    def evaluation_step(self, model: nn.Module, batch: MultimodalBatch) -> StepOutput:
         """Compute loss and metrics for one evaluation batch.
 
         Args:
             model (nn.Module): Model being evaluated.
-            batch (Batch): Batch with ``x``, ``x_mark``, and ``y``.
+            batch (MultimodalBatch): Multimodal forecasting batch.
 
         Returns:
-            StepOutput: Loss tensor and scalar metrics.
+            StepOutput: Loss tensor and scalar metric tensors.
         """
-        step_output, _, _ = self._forward_and_score(model, batch)
-        return step_output
+        pred, target = self._forward(model, batch)
+        pred = pred.detach()
+        target = target.detach()
+        names = list(dict.fromkeys([self.task_cfg.loss, *self.task_cfg.metrics]))
+        values = compute_metrics(pred, target, names)
+        metrics = {str(metric): values[str(metric)] for metric in self.task_cfg.metrics}
+        return StepOutput(loss=values[str(self.task_cfg.loss)], metrics=metrics)
 
-    def predict(self, model: nn.Module, batch: Batch) -> ForecastPrediction:
+    def predict(self, model: nn.Module, batch: MultimodalBatch) -> ForecastPrediction:
         """Run inference and return inverse-transformed predictions and metrics.
 
         Args:
             model (nn.Module): Model used for inference.
-            batch (Batch): Batch with ``x``, ``x_mark``, and ``y``.
+            batch (MultimodalBatch): Multimodal forecasting batch.
 
         Returns:
-            ForecastPrediction: Predictions, targets, and metrics for this batch.
+            ForecastPrediction: Predictions and metric tensors for this batch.
         """
-        step_output, pred_np, target_np = self._forward_and_score(model, batch)
-        return {"pred": pred_np, "target": target_np, "metrics": step_output.metrics}
+        pred, target = self._forward(model, batch)
+        metrics = compute_metrics(pred.detach(), target.detach(), self.task_cfg.metrics)
+        pred_np = self._to_numpy(pred)
+        return ForecastPrediction(
+            pred=self.data_source.inverse_transform(TIME_SERIES_MODALITY, pred_np),
+            metrics=metrics,
+        )
 
     def _compute_loss(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         """Compute the configured loss tensor.
@@ -94,31 +121,8 @@ class ForecastingTask(Task):
 
         Returns:
             torch.Tensor: Scalar loss tensor.
-
-        Raises:
-            ValueError: If the configured loss name is unsupported.
         """
-        loss_name = self.task_cfg.loss
-        if loss_name == "mse":
-            return torch.mean((pred - target) ** 2)
-        if loss_name == "mae":
-            return torch.mean(torch.abs(pred - target))
-        raise ValueError(f"Unknown loss {loss_name!r}; available: mse, mae")
-
-    def _check_keys(self, batch: Batch) -> None:
-        """Raise KeyError when the batch misses keys required by this task.
-
-        Args:
-            batch (Batch): Batch dictionary to validate.
-
-        Raises:
-            KeyError: If any required key is missing.
-        """
-        missing = [key for key in REQUIRED_KEYS if key not in batch]
-        if missing:
-            raise KeyError(
-                f"ForecastingTask requires keys {REQUIRED_KEYS}; missing: {missing}"
-            )
+        return compute_metrics(pred, target, [self.task_cfg.loss])[str(self.task_cfg.loss)]
 
     @staticmethod
     def _to_numpy(tensor: torch.Tensor) -> NDArray[np.floating]:
@@ -132,41 +136,38 @@ class ForecastingTask(Task):
         """
         return tensor.detach().float().cpu().numpy()
 
-    def _inverse(self, array: NDArray[np.floating]) -> NDArray[np.floating]:
-        """Invert dataset scaling for exported predictions.
+    @staticmethod
+    def _target_from_batch(batch: MultimodalBatch) -> torch.Tensor:
+        """Extract time-series targets from a multimodal batch.
 
         Args:
-            array (NDArray[np.floating]): Array in standardized space.
+            batch (MultimodalBatch): Multimodal batch.
 
         Returns:
-            NDArray[np.floating]: Array in original scale.
-        """
-        return self.data_source.inverse_transform(array)
+            torch.Tensor: Target tensor ``y``.
 
-    def _forward_and_score(
-        self, model: nn.Module, batch: Batch
-    ) -> tuple[StepOutput, NDArray[np.floating], NDArray[np.floating]]:
-        """Run forward pass, loss, and standardized-space metrics for one batch.
+        Raises:
+            ValueError: If the target modality or field is missing.
+        """
+        modality_targets = batch.targets.get(TIME_SERIES_MODALITY)
+        if modality_targets is None or TIME_SERIES_TARGET_Y not in modality_targets:
+            raise ValueError(
+                "ForecastingTask requires "
+                + f"targets[{TIME_SERIES_MODALITY.value!r}][{TIME_SERIES_TARGET_Y!r}] in the batch"
+            )
+        return modality_targets[TIME_SERIES_TARGET_Y]
+
+    def _forward(
+        self, model: nn.Module, batch: MultimodalBatch
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Run the forward pass for one batch.
 
         Args:
             model (nn.Module): Model to run.
-            batch (Batch): Batch dictionary.
+            batch (MultimodalBatch): Multimodal forecasting batch.
 
         Returns:
-            tuple[StepOutput, NDArray[np.floating], NDArray[np.floating]]: Step
-            output, standardized predictions, and standardized targets.
-
-        Raises:
-            KeyError: If required batch keys or model output ``pred`` are missing.
+            tuple[torch.Tensor, torch.Tensor]: Predictions and target tensors.
         """
-        self._check_keys(batch)
-        output = model(batch)
-        if "pred" not in output:
-            raise KeyError("Model output must contain key 'pred'")
-        pred = output["pred"]
-        target = batch["y"]
-        loss = self._compute_loss(pred, target)
-        pred_np = self._to_numpy(pred)
-        target_np = self._to_numpy(target)
-        metrics = compute_metrics(pred_np, target_np, self.task_cfg.metrics)
-        return StepOutput(loss=loss, metrics=metrics), pred_np, target_np
+        output = cast(ForecastOutput, model(batch))
+        return output.pred, self._target_from_batch(batch)

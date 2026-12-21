@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Task Config",
+  "description": "Hydra task config group (configs/task/*.yaml).",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Registered task name: forecasting"
+    },
+    "loss": {
+      "type": "string",
+      "enum": [
+        "mse",
+        "mae"
+      ],
+      "description": "Training loss (default mse).",
+      "enumDescriptions": [
+        "Mean squared error",
+        "Mean absolute error"
+      ]
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "mse",
+          "mae"
+        ],
+        "enumDescriptions": [
+          "Mean squared error",
+          "Mean absolute error"
+        ]
+      },
+      "description": "Evaluation metrics computed in standardized space."
+    }
+  }
+}

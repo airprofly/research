@@ -1,0 +1,13 @@
+modality: time_series
+name: tsdbench_terra
+cache_dir: ./data/TSDBench/cache/tsdbench_terra
+batch_size: 128
+num_workers: 4
+window:
+  seq_len: 12
+  pred_len: 2
+  max_train_samples: 0
+  max_samples: 0
+normalization:
+  enabled: true
+  scope: global

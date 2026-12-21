@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Model Config",
+  "description": "Hydra model config group (configs/model/*.yaml).",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Registered model name: patchtst"
+    },
+    "patch_len": {
+      "type": "integer",
+      "description": "PatchTST patch length (default 16)"
+    },
+    "patch_stride": {
+      "type": "integer",
+      "description": "PatchTST patch stride (default 8)"
+    },
+    "hidden_dim": {
+      "type": "integer",
+      "description": "Transformer hidden dimension (default 128)"
+    },
+    "num_heads": {
+      "type": "integer",
+      "description": "Number of attention heads (default 16)"
+    },
+    "num_layers": {
+      "type": "integer",
+      "description": "Number of encoder layers (default 3)"
+    },
+    "ff_hidden_dim": {
+      "type": "integer",
+      "description": "Feed-forward hidden dimension (default 256)"
+    },
+    "encoder_dropout": {
+      "type": "number",
+      "description": "Encoder dropout (default 0.2)"
+    },
+    "prediction_head_dropout": {
+      "type": "number",
+      "description": "Prediction head dropout (default 0.0)"
+    },
+    "use_revin": {
+      "type": "boolean",
+      "description": "RevIN instance normalization switch. true = normalize each instance and denormalize predictions; false = disable.",
+      "markdownDescription": "**RevIN instance normalization** (default `true`)\n\n- `true`: normalize each instance, denormalize predictions\n- `false`: disable RevIN"
+    },
+    "revin_affine": {
+      "type": "boolean",
+      "description": "RevIN affine parameters. true = learn per-channel scale and bias; false = fixed identity affine (official PatchTST default).",
+      "markdownDescription": "**RevIN affine parameters** (default `false`)\n\n- Effective only when `use_revin: true`\n- `true`: learn per-channel scale and bias\n- `false`: fixed identity affine (official PatchTST default)"
+    },
+    "channel_independent": {
+      "type": "boolean",
+      "description": "Channel-independent weight sharing. true = all channels share the same model weights (official PatchTST); false = channel mixing (not implemented).",
+      "markdownDescription": "**Channel-independent weight sharing** (default `true`)\n\n- `true`: all channels share model weights (official PatchTST)\n- `false`: channel mixing (not implemented)"
+    }
+  }
+}

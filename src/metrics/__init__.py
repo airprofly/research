@@ -1,5 +1,6 @@
 """Evaluation metrics."""
 
-from .ts import compute_metrics, mae, mse
+from .forecasting import mae, mse
+from .registry import compute_metrics
 
 __all__ = ["compute_metrics", "mae", "mse"]

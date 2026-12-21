@@ -230,7 +230,7 @@ core.[0-9]*
 *.ipr
 
 # --- IDE: Visual Studio Code ---
-.vscode/
+.vscode/sftp.json
 .history/
 
 # --- IDE: Visual Studio ---
@@ -321,9 +321,5 @@ credentials/
 .cache/
 
 # --- research outputs ---
-outputs/
-data/
-
-# --- remote run helper ---
-run_remote.sh
-scripts/run_tsdbench_suite.sh
+/outputs/
+/data/

@@ -1,1 +1,1 @@
-"""Core utilities: registry and random seed control."""
+"""Core utilities: registry, random seed control, and distributed helpers."""

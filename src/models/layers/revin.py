@@ -1,4 +1,4 @@
-"""Reversible Instance Normalization (RevIN) matching official PatchTST."""
+"""Reversible Instance Normalization (RevIN)."""
 
 import torch
 from torch import nn
@@ -7,9 +7,7 @@ from torch import nn
 class RevIN(nn.Module):
     """Normalize each instance per channel and restore the statistics later."""
 
-    def __init__(
-        self, num_features: int, eps: float = 1e-5, affine: bool = False
-    ) -> None:
+    def __init__(self, num_features: int, eps: float = 1e-5, affine: bool = False) -> None:
         """Initialize RevIN.
 
         Args:
@@ -25,9 +23,7 @@ class RevIN(nn.Module):
             self.weight = nn.Parameter(torch.ones(num_features))
             self.bias = nn.Parameter(torch.zeros(num_features))
 
-    def norm(
-        self, x: torch.Tensor
-    ) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
+    def norm(self, x: torch.Tensor) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
         """Normalize a tensor per instance and channel.
 
         Args:
@@ -37,10 +33,10 @@ class RevIN(nn.Module):
             tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]: Normalized
             tensor and detached ``(mean, stdev)`` statistics.
         """
-        mean = x.mean(dim=1, keepdim=True)  # [Batch, 1, Channels]
+        mean = x.mean(dim=1, keepdim=True)  # [Batch, Length, Channels] -> [Batch, 1, Channels]
         stdev = torch.sqrt(
             x.var(dim=1, keepdim=True, unbiased=False) + self.eps
-        )  # [Batch, 1, Channels]
+        )  # [Batch, Length, Channels] -> [Batch, 1, Channels]
         mean = mean.detach()
         stdev = stdev.detach()
         x_norm = (x - mean) / stdev  # [Batch, Length, Channels]
@@ -48,9 +44,7 @@ class RevIN(nn.Module):
             x_norm = x_norm * self.weight + self.bias
         return x_norm, (mean, stdev)
 
-    def denorm(
-        self, y: torch.Tensor, stats: tuple[torch.Tensor, torch.Tensor]
-    ) -> torch.Tensor:
+    def denorm(self, y: torch.Tensor, stats: tuple[torch.Tensor, torch.Tensor]) -> torch.Tensor:
         """Invert ``norm`` on predictions.
 
         Args:

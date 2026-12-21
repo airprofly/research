@@ -1,0 +1,29 @@
+{
+  "terminal.integrated.profiles.osx": {
+    "kangzhao_M2 (tmux)": {
+      "path": "/bin/bash",
+      "args": [
+        "${env:HOME}/.claude/commands/vscode/scripts/ssh-tmux.sh",
+        "--config",
+        "./.vscode/sftp.json"
+      ],
+      "icon": "remote"
+    },
+    "zsh (本机)": {
+      "path": "/bin/zsh",
+      "args": ["-l"],
+      "icon": "terminal"
+    }
+  },
+  "terminal.integrated.defaultProfile.osx": "kangzhao_M2 (tmux)",
+  "terminal.integrated.cwd": "${workspaceFolder}",
+  "python.terminal.activateEnvironment": false,
+  "python.terminal.activateEnvInCurrentTerminal": false,
+  "yaml.schemas": {
+    "./schemas/config.schema.json": "configs/config.yaml",
+    "./schemas/data.schema.json": "configs/data/**/*.yaml",
+    "./schemas/model.schema.json": "configs/model/*.yaml",
+    "./schemas/task.schema.json": "configs/task/*.yaml",
+    "./schemas/trainer.schema.json": "configs/trainer/*.yaml"
+  }
+}

@@ -1,32 +1,74 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Research Config",
-  "description": "Root Hydra config and config-group YAML files (data / model / task / trainer).",
+  "description": "Root Hydra config (configs/config.yaml): defaults, runtime, paths, logging, optimizer, scheduler.",
   "type": "object",
   "properties": {
-    "exp_name": {"type": "string", "description": "Experiment name used as output subdirectory"},
-    "mode": {"type": "string", "enum": ["train", "eval", "predict"], "description": "Entry mode: train, eval, or predict"},
-    "load_checkpoint_path": {"type": ["string", "null"], "description": "Checkpoint path for eval / predict modes"},
-    "defaults": {"type": "array", "description": "Hydra config group defaults"},
+    "exp_name": {
+      "type": "string",
+      "description": "Experiment name used as output subdirectory"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "train",
+        "eval",
+        "predict"
+      ],
+      "description": "Run mode (default train).",
+      "enumDescriptions": [
+        "Train and validate, save best checkpoint",
+        "Load checkpoint and evaluate on test split",
+        "Load checkpoint, run inference and save predictions.npy"
+      ]
+    },
+    "load_checkpoint_path": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Complete checkpoint file path loaded by eval / predict modes or used as a train resume checkpoint (e.g. outputs/<exp_name>/<timestamp>/train/checkpoints/<ckpt>_last.pt).",
+      "markdownDescription": "**Checkpoint file path**\n\n- Required when `mode` is `eval` or `predict`\n- `mode=train` uses it as a resume checkpoint requiring full training state (`last.pt`)\n- Format: `outputs/<exp_name>/<timestamp>/train/checkpoints/<ckpt>.pt`"
+    },
+    "defaults": {
+      "type": "array",
+      "description": "Hydra config group defaults"
+    },
     "runtime": {
       "type": "object",
       "description": "Runtime settings shared across runs",
       "properties": {
-        "seed": {"type": "integer", "description": "Global random seed (default 42)"}
+        "seed": {
+          "type": "integer",
+          "description": "Global random seed for Python, NumPy and PyTorch (default 42)."
+        },
+        "deterministic": {
+          "type": "boolean",
+          "description": "Deterministic CUDA kernels (default false). true = force bitwise-reproducible CUDA ops and disable cudnn benchmark (slower); false = allow faster non-deterministic kernels.",
+          "markdownDescription": "**Deterministic CUDA kernels** (default `false`)\n\n- `true`: force bitwise-reproducible CUDA ops, disable cuDNN benchmark (slower)\n- `false`: allow faster non-deterministic kernels"
+        }
       }
     },
     "paths": {
       "type": "object",
       "description": "Data and output path settings",
       "properties": {
-        "data_dir": {"type": "string", "description": "Root directory of raw datasets (default ./data)"},
         "output": {
           "type": "object",
           "description": "Output directory layout",
           "properties": {
-            "output_dir": {"type": "string", "description": "Root output directory (default ./outputs); run timestamp is appended"},
-            "checkpoint_dir": {"type": "string", "description": "Checkpoint subdirectory name (default checkpoints)"},
-            "prediction_dir": {"type": "string", "description": "Prediction subdirectory name (default predictions)"}
+            "output_dir": {
+              "type": "string",
+              "description": "Complete output directory path template; supports {exp_name}, {timestamp}, {mode} placeholders"
+            },
+            "checkpoint_dir": {
+              "type": "string",
+              "description": "Complete checkpoint directory path template; no internal joining with output_dir"
+            },
+            "prediction_dir": {
+              "type": "string",
+              "description": "Complete prediction directory path template; no internal joining with output_dir"
+            }
           }
         }
       }
@@ -35,56 +77,102 @@
       "type": "object",
       "description": "Loguru logging settings",
       "properties": {
-        "log_dir": {"type": "string", "description": "Log root directory (default ./outputs); run timestamp is appended"},
-        "level": {"type": "string", "enum": ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"], "description": "Log level (default INFO)"},
-        "retention": {"type": "string", "description": "Log retention window (default 30 days)"},
-        "file_pattern": {"type": "string", "description": "Log filename pattern with hour-minute-second (default {time:YYYY-MM-DD_HH-mm-ss}.log)"}
+        "log_dir": {
+          "type": "string",
+          "description": "Complete log directory template (default ./outputs/{exp_name}/{timestamp}/{mode}); supports {exp_name}, {timestamp}, {mode}."
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "DEBUG",
+            "INFO",
+            "WARNING",
+            "ERROR",
+            "CRITICAL"
+          ],
+          "description": "Minimum log level (default INFO).",
+          "enumDescriptions": [
+            "Verbose debugging logs",
+            "Normal progress logs",
+            "Warnings and errors only",
+            "Errors only",
+            "Fatal errors only"
+          ]
+        },
+        "file_pattern": {
+          "type": "string",
+          "description": "Main log filename pattern (default {time:YYYY-MM-DD_HH-mm-ss}.log); logs are never rotated/deleted by default."
+        },
+        "write_per_rank_log": {
+          "type": "boolean",
+          "description": "Per-rank log file switch (default false). true = every rank additionally writes its own file for multi-GPU debugging; false = only rank 0 writes the main log file.",
+          "markdownDescription": "**Per-rank log file switch** (default `false`)\n\n- `true`: every rank also writes its own file at `per_rank_log_path` for multi-GPU debugging\n- `false`: only rank 0 writes the main log file"
+        },
+        "per_rank_log_path": {
+          "type": "string",
+          "description": "Complete per-rank log path template; only used when write_per_rank_log is true; supports {exp_name}, {timestamp}, {mode}, {hostname}, {rank}.",
+          "markdownDescription": "**Per-rank log file path template**\n\n- Effective only when `write_per_rank_log: true`\n- Placeholders: `{exp_name}`, `{timestamp}`, `{mode}`, `{hostname}`, `{rank}`\n- Default: `./outputs/{exp_name}/{timestamp}/{mode}/logs/{hostname}_rank_{rank}.log`"
+        }
       }
     },
     "optimizer": {
       "type": "object",
       "description": "Optimizer settings",
       "properties": {
-        "optimizer_type": {"type": "string", "enum": ["adam", "adamw", "sgd"], "description": "Optimizer algorithm (default adam)"},
-        "lr": {"type": "number", "description": "Learning rate (default 0.0001)"},
-        "weight_decay": {"type": "number", "description": "L2 weight decay (default 0.0)"}
+        "optimizer_type": {
+          "type": "string",
+          "enum": [
+            "adam",
+            "adamw",
+            "sgd"
+          ],
+          "description": "Optimizer algorithm (default adam).",
+          "enumDescriptions": [
+            "Adam optimizer",
+            "AdamW with decoupled weight decay",
+            "SGD optimizer"
+          ]
+        },
+        "lr": {
+          "type": "number",
+          "description": "Learning rate (default 0.0001).",
+          "markdownDescription": "**Learning rate** (default `0.0001`)\n\n- Used by the selected `optimizer_type`"
+        },
+        "weight_decay": {
+          "type": "number",
+          "description": "L2 weight decay coefficient (default 0.0)."
+        }
       }
     },
     "scheduler": {
       "type": "object",
       "description": "Learning-rate scheduler settings",
       "properties": {
-        "scheduler_type": {"type": "string", "enum": ["type3", "step", "none"], "description": "Scheduler type (default type3)"},
-        "step_size": {"type": "integer", "description": "Epoch interval for StepLR (default 50)"},
-        "decay_gamma": {"type": "number", "description": "Decay factor for StepLR (default 0.5)"}
+        "scheduler_type": {
+          "type": "string",
+          "enum": [
+            "type3",
+            "step",
+            "none"
+          ],
+          "description": "Learning-rate scheduler (default type3).",
+          "enumDescriptions": [
+            "Constant lr for first 3 epochs, then x0.9 per epoch (official PatchTST)",
+            "StepLR using step_size and decay_gamma",
+            "Constant learning rate"
+          ]
+        },
+        "step_size": {
+          "type": "integer",
+          "description": "StepLR decay interval in epochs (only for scheduler_type=step, default 50).",
+          "markdownDescription": "**StepLR decay interval (epochs)** (default `50`)\n\n- Effective only when `scheduler_type: step`"
+        },
+        "decay_gamma": {
+          "type": "number",
+          "description": "StepLR multiplicative decay factor (only for scheduler_type=step, default 0.5).",
+          "markdownDescription": "**StepLR decay factor** (default `0.5`)\n\n- Effective only when `scheduler_type: step`"
+        }
       }
-    },
-    "name": {"type": "string", "description": "Registered name of the selected data source, model, or task"},
-    "data_path": {"type": "string", "description": "CSV path relative to paths.data_dir"},
-    "seq_len": {"type": "integer", "description": "Historical lookback window length"},
-    "pred_len": {"type": "integer", "description": "Forecast horizon"},
-    "freq": {"type": "string", "description": "Time-feature frequency: h (hourly) or t (10-minute)"},
-    "scale": {"type": "boolean", "description": "Whether to standardize per channel using the training split"},
-    "batch_size": {"type": "integer", "description": "Samples per batch"},
-    "num_workers": {"type": "integer", "description": "DataLoader worker processes"},
-    "patch_len": {"type": "integer", "description": "PatchTST patch length (default 16)"},
-    "patch_stride": {"type": "integer", "description": "PatchTST patch stride (default 8)"},
-    "hidden_dim": {"type": "integer", "description": "Transformer hidden dimension (default 128)"},
-    "num_heads": {"type": "integer", "description": "Number of attention heads (default 16)"},
-    "num_layers": {"type": "integer", "description": "Number of encoder layers (default 3)"},
-    "ff_hidden_dim": {"type": "integer", "description": "Feed-forward hidden dimension (default 256)"},
-    "dropout": {"type": "number", "description": "Encoder dropout (default 0.2)"},
-    "head_dropout": {"type": "number", "description": "Prediction head dropout (default 0.0)"},
-    "use_revin": {"type": "boolean", "description": "Whether to apply RevIN instance normalization (default true)"},
-    "revin_affine": {"type": "boolean", "description": "Whether RevIN learns affine weight and bias (default false)"},
-    "channel_independent": {"type": "boolean", "description": "Channel-independent shared weights (default true)"},
-    "loss": {"type": "string", "enum": ["mse", "mae"], "description": "Training loss name (default mse)"},
-    "metrics": {"type": "array", "items": {"type": "string", "enum": ["mse", "mae"]}, "description": "Evaluation metrics computed on inverse-transformed arrays"},
-    "epochs": {"type": "integer", "description": "Maximum number of training epochs (default 100)"},
-    "patience": {"type": "integer", "description": "Early-stopping patience in epochs (default 10)"},
-    "grad_clip_norm": {"type": "number", "description": "Gradient norm clipping threshold (default 1.0)"},
-    "use_amp": {"type": "boolean", "description": "Enable mixed precision on CUDA (default true)"},
-    "eval_metric": {"type": "string", "description": "Metric key monitored for early stopping (default mse)"},
-    "monitor_mode": {"type": "string", "enum": ["min", "max"], "description": "Early-stopping direction (default min)"}
+    }
   }
 }

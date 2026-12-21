@@ -1,5 +1,5 @@
 defaults:
-  - data: ett
+  - data: time_series/ett
   - model: patchtst
   - task: forecasting
   - trainer: default
@@ -10,17 +10,18 @@ mode: train
 load_checkpoint_path: null
 runtime:
   seed: 42
+  deterministic: false
 paths:
-  data_dir: ./data
   output:
-    output_dir: ./outputs
-    checkpoint_dir: checkpoints
-    prediction_dir: predictions
+    output_dir: ./outputs/{exp_name}/{timestamp}/{mode}
+    checkpoint_dir: ./outputs/{exp_name}/{timestamp}/train/checkpoints
+    prediction_dir: ./outputs/{exp_name}/{timestamp}/predict
 logging:
-  log_dir: ./outputs
+  log_dir: ./outputs/{exp_name}/{timestamp}/{mode}
   level: INFO
-  retention: 30 days
   file_pattern: "{time:YYYY-MM-DD_HH-mm-ss}.log"
+  write_per_rank_log: false
+  per_rank_log_path: "./outputs/{exp_name}/{timestamp}/{mode}/logs/{hostname}_rank_{rank}.log"
 optimizer:
   optimizer_type: adam
   lr: 0.0001

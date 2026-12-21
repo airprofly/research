@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Data Config",
+  "description": "Hydra data config group (configs/data/time_series/**/*.yaml). Dataset-fixed source/reader/mapping details are owned by dataset adapters.",
+  "type": "object",
+  "properties": {
+    "modality": {
+      "type": "string",
+      "enum": [
+        "time_series",
+        "image",
+        "text",
+        "tabular"
+      ],
+      "description": "Data modality kind used to select the modality config schema."
+    },
+    "name": {
+      "type": "string",
+      "description": "Registered dataset adapter name: ett, weather, or a tsdbench_<dataset> task adapter."
+    },
+    "cache_dir": {
+      "type": "string",
+      "description": "Complete preprocessing cache directory path; prepared artifacts are always persisted here."
+    },
+    "batch_size": {
+      "type": "integer",
+      "description": "Samples per batch (default 128)."
+    },
+    "num_workers": {
+      "type": "integer",
+      "description": "DataLoader worker processes (default 0)."
+    },
+    "window": {
+      "type": "object",
+      "description": "Window and sampling configuration.",
+      "properties": {
+        "seq_len": {
+          "type": "integer",
+          "description": "Lookback window length."
+        },
+        "pred_len": {
+          "type": "integer",
+          "description": "Forecast horizon."
+        },
+        "stride": {
+          "type": "integer",
+          "description": "Step between consecutive positions (default 1)."
+        },
+        "max_train_samples": {
+          "type": "integer",
+          "description": "Positive value samples this many training windows with replacement per epoch; 0 enumerates all."
+        },
+        "max_samples": {
+          "type": "integer",
+          "description": "Positive value caps a fixed validation subset; 0 uses the full validation split."
+        }
+      }
+    },
+    "normalization": {
+      "type": "object",
+      "description": "Train-only normalization configuration.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether to standardize values (default true)."
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "per_channel",
+            "global"
+          ],
+          "description": "Statistic scope (default per_channel)."
+        }
+      }
+    }
+  }
+}
