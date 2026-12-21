@@ -52,7 +52,6 @@ src/
 CLAUDE.md
 LICENSE
 pyproject.toml
-requirements.txt
 run.py
 uv.lock
 ```
