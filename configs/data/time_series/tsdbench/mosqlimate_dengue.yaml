@@ -1,0 +1,13 @@
+modality: time_series
+name: tsdbench_mosqlimate_dengue
+cache_dir: ./data/TSDBench/cache/tsdbench_mosqlimate_dengue
+batch_size: 128
+num_workers: 4
+window:
+  seq_len: 52
+  pred_len: 13
+  max_train_samples: 0
+  max_samples: 0
+normalization:
+  enabled: true
+  scope: global

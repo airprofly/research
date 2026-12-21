@@ -1,0 +1,13 @@
+modality: time_series
+name: tsdbench_metr_la
+cache_dir: ./data/TSDBench/cache/tsdbench_metr_la
+batch_size: 32
+num_workers: 4
+window:
+  seq_len: 2016
+  pred_len: 48
+  max_train_samples: 0
+  max_samples: 0
+normalization:
+  enabled: true
+  scope: global

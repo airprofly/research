@@ -5,8 +5,8 @@ hidden_dim: 128
 num_heads: 16
 num_layers: 3
 ff_hidden_dim: 256
-dropout: 0.2
-head_dropout: 0.0
+encoder_dropout: 0.2
+prediction_head_dropout: 0.0
 use_revin: true
 revin_affine: false
 channel_independent: true

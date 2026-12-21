@@ -1,8 +1,22 @@
-"""Transformer encoder and positional encoding matching official PatchTST."""
+"""Transformer encoder layers and positional encoding."""
+
+from enum import StrEnum
 
 import torch
 import torch.nn.functional as F
 from torch import nn
+
+
+class NormType(StrEnum):
+    """Normalization layer type.
+
+    Values:
+        - ``BATCH_NORM`` (``BatchNorm``): batch normalization over sequence positions;
+        - ``LAYER_NORM`` (``LayerNorm``): layer normalization over embedding dim.
+    """
+
+    BATCH_NORM = "BatchNorm"
+    LAYER_NORM = "LayerNorm"
 
 
 class Transpose(nn.Module):
@@ -32,7 +46,7 @@ class Transpose(nn.Module):
 
 
 class PositionalEncoding(nn.Module):
-    """Learnable positional encoding initialized with uniform(-0.02, 0.02)."""
+    """Learnable positional encoding table shared across batch and channels."""
 
     def __init__(self, d_model: int, max_len: int = 5000) -> None:
         """Initialize learnable positional encoding table.
@@ -47,16 +61,19 @@ class PositionalEncoding(nn.Module):
         self.weight = nn.Parameter(table)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Add positional encoding to token embeddings.
+        """Add position-dependent encoding to input embeddings.
+
+        The shared table ``[max_len, EmbeddingDim]`` is sliced to ``SeqLen`` and
+        added elementwise; it depends only on token position.
 
         Args:
-            x (torch.Tensor): Token embeddings of shape ``[Batch, NumTokens, DModel]``.
+            x (torch.Tensor): Input embeddings of shape ``[Batch, SeqLen, EmbeddingDim]``.
 
         Returns:
             torch.Tensor: Embeddings with positional encoding added, same shape.
         """
-        tokens = x.size(1)
-        return x + self.weight[:tokens, :]  # [Batch, NumTokens, DModel]
+        seq_len = x.size(1)
+        return x + self.weight[:seq_len, :]  # [Batch, SeqLen, EmbeddingDim]
 
 
 class _ScaledDotProductAttention(nn.Module):
@@ -87,20 +104,27 @@ class _ScaledDotProductAttention(nn.Module):
         """Compute attention output and pre-softmax scores.
 
         Args:
-            q (torch.Tensor): Queries of shape ``[Batch, Heads, NumTokens, HeadDim]``.
-            k (torch.Tensor): Keys of shape ``[Batch, Heads, HeadDim, NumTokens]``.
-            v (torch.Tensor): Values of shape ``[Batch, Heads, NumTokens, HeadDim]``.
-            prev (torch.Tensor | None): Previous layer's scores for residual attention.
+            q (torch.Tensor): Queries of shape ``[Batch, Heads, SeqLen, HeadDim]``.
+            k (torch.Tensor): Keys of shape ``[Batch, Heads, HeadDim, SeqLen]``.
+            v (torch.Tensor): Values of shape ``[Batch, Heads, SeqLen, HeadDim]``.
+            prev (torch.Tensor | None): Previous layer's pre-softmax scores of shape
+                ``[Batch, Heads, SeqLen, SeqLen]``, or None.
 
         Returns:
-            tuple[torch.Tensor, torch.Tensor | None]: Attention output and scores.
+            tuple[torch.Tensor, torch.Tensor | None]: Attention output of shape
+            ``[Batch, Heads, SeqLen, HeadDim]`` and pre-softmax scores of shape
+            ``[Batch, Heads, SeqLen, SeqLen]`` (None when ``res_attention`` is False).
         """
-        scores = torch.matmul(q, k) * self.scale  # [Batch, Heads, NumTokens, NumTokens]
+        scores = (
+            torch.matmul(q, k) * self.scale
+        )  # [Batch, Heads, SeqLen, HeadDim] * [Batch, Heads, HeadDim, SeqLen] -> [Batch, Heads, SeqLen, SeqLen]
         if prev is not None:
             scores = scores + prev
         weights = F.softmax(scores, dim=-1)
         weights = self.attn_dropout(weights)
-        output = torch.matmul(weights, v)  # [Batch, Heads, NumTokens, HeadDim]
+        output = torch.matmul(
+            weights, v
+        )  # [Batch, Heads, SeqLen, SeqLen] * [Batch, Heads, SeqLen, HeadDim] -> [Batch, Heads, SeqLen, HeadDim]
         if self.res_attention:
             return output, scores
         return output, None
@@ -128,9 +152,7 @@ class _MultiheadAttention(nn.Module):
         """
         super().__init__()
         if d_model % num_heads != 0:
-            raise ValueError(
-                f"d_model ({d_model}) must be divisible by num_heads ({num_heads})"
-            )
+            raise ValueError(f"d_model ({d_model}) must be divisible by num_heads ({num_heads})")
         self.num_heads = num_heads
         self.head_dim = d_model // num_heads
         self.res_attention = res_attention
@@ -150,40 +172,35 @@ class _MultiheadAttention(nn.Module):
         """Apply self-attention.
 
         Args:
-            query (torch.Tensor): Input of shape ``[Batch, NumTokens, DModel]``.
-            prev (torch.Tensor | None): Previous layer's attention scores.
+            query (torch.Tensor): Input of shape ``[Batch, SeqLen, EmbeddingDim]``.
+            prev (torch.Tensor | None): Previous layer's pre-softmax scores of shape
+                ``[Batch, Heads, SeqLen, SeqLen]``, or None.
 
         Returns:
-            tuple[torch.Tensor, torch.Tensor | None]: Output and scores.
+            tuple[torch.Tensor, torch.Tensor | None]: Output of shape
+            ``[Batch, SeqLen, EmbeddingDim]`` and pre-softmax scores of shape
+            ``[Batch, Heads, SeqLen, SeqLen]`` (None when ``res_attention`` is False).
         """
         batch_size = query.size(0)
         q = (
-            self.query(query)
-            .view(batch_size, -1, self.num_heads, self.head_dim)
-            .transpose(1, 2)
-        )  # [Batch, NumTokens, DModel] -> [Batch, Heads, NumTokens, HeadDim]
+            self.query(query).view(batch_size, -1, self.num_heads, self.head_dim).transpose(1, 2)
+        )  # [Batch, SeqLen, EmbeddingDim] -> [Batch, SeqLen, Heads, HeadDim] -> [Batch, Heads, SeqLen, HeadDim]
         k = (
-            self.key(query)
-            .view(batch_size, -1, self.num_heads, self.head_dim)
-            .permute(0, 2, 3, 1)
-        )  # [Batch, Heads, HeadDim, NumTokens]
+            self.key(query).view(batch_size, -1, self.num_heads, self.head_dim).permute(0, 2, 3, 1)
+        )  # [Batch, SeqLen, EmbeddingDim] -> [Batch, SeqLen, Heads, HeadDim] -> [Batch, Heads, HeadDim, SeqLen]
         v = (
-            self.value(query)
-            .view(batch_size, -1, self.num_heads, self.head_dim)
-            .transpose(1, 2)
-        )  # [Batch, Heads, NumTokens, HeadDim]
+            self.value(query).view(batch_size, -1, self.num_heads, self.head_dim).transpose(1, 2)
+        )  # [Batch, SeqLen, EmbeddingDim] -> [Batch, SeqLen, Heads, HeadDim] -> [Batch, Heads, SeqLen, HeadDim]
         output, scores = self.attention(q, k, v, prev=prev)
         output = (
-            output.transpose(1, 2)
-            .contiguous()
-            .view(batch_size, -1, self.num_heads * self.head_dim)
-        )  # [Batch, NumTokens, Heads * HeadDim]
+            output.transpose(1, 2).contiguous().view(batch_size, -1, self.num_heads * self.head_dim)
+        )  # [Batch, Heads, SeqLen, HeadDim] -> [Batch, SeqLen, Heads, HeadDim] -> [Batch, SeqLen, EmbeddingDim]
         output = self.to_out(output)
         return output, scores
 
 
-class TSTEncoderLayer(nn.Module):
-    """Transformer encoder layer with BatchNorm option and residual attention."""
+class TransformerEncoderLayer(nn.Module):
+    """Transformer encoder layer with pre/post normalization and residual attention."""
 
     def __init__(
         self,
@@ -192,9 +209,9 @@ class TSTEncoderLayer(nn.Module):
         d_ff: int = 256,
         dropout: float = 0.0,
         activation: nn.Module | None = None,
-        res_attention: bool = True,
+        res_attention: bool = False,
         pre_norm: bool = False,
-        norm: str = "BatchNorm",
+        norm: NormType = NormType.LAYER_NORM,
     ) -> None:
         """Initialize encoder layer.
 
@@ -206,11 +223,10 @@ class TSTEncoderLayer(nn.Module):
             activation (nn.Module | None): Activation module for the FFN; GELU if None.
             res_attention (bool): Whether to enable residual attention scores.
             pre_norm (bool): Whether to apply normalization before sublayers.
-            norm (str): Normalization type, ``BatchNorm`` or ``LayerNorm``.
+            norm (NormType): Normalization type, ``NormType.BATCH_NORM`` or ``NormType.LAYER_NORM``.
         """
         super().__init__()
         self.pre_norm = pre_norm
-        self.res_attention = res_attention
         self.self_attn = _MultiheadAttention(
             d_model,
             num_heads,
@@ -220,10 +236,10 @@ class TSTEncoderLayer(nn.Module):
         )
         self.dropout_attn = nn.Dropout(dropout)
         self.dropout_ffn = nn.Dropout(dropout)
-        self.activation = activation if activation is not None else nn.GELU()
+        act = activation if activation is not None else nn.GELU()
         self.ff = nn.Sequential(
             nn.Linear(d_model, d_ff),
-            self.activation,
+            act,
             nn.Dropout(dropout),
             nn.Linear(d_ff, d_model),
         )
@@ -231,21 +247,32 @@ class TSTEncoderLayer(nn.Module):
         self.norm_ffn = self._build_norm(norm, d_model)
 
     @staticmethod
-    def _build_norm(norm: str, d_model: int) -> nn.Module:
+    def _build_norm(norm: NormType, d_model: int) -> nn.Module:
         """Build the configured normalization layer.
 
         Args:
-            norm (str): Normalization type.
+            norm (NormType): Normalization type, ``NormType.BATCH_NORM`` or ``NormType.LAYER_NORM``.
             d_model (int): Hidden dimension.
 
         Returns:
             nn.Module: Normalization module.
+
+        Raises:
+            ValueError: If ``norm`` is not ``NormType.BATCH_NORM`` or
+                ``NormType.LAYER_NORM``.
         """
-        if "batch" in norm.lower():
+        if norm == NormType.BATCH_NORM:
+            # [Batch, SeqLen, EmbeddingDim] -> [Batch, EmbeddingDim, SeqLen] -> [Batch, SeqLen, EmbeddingDim]
             return nn.Sequential(
-                Transpose(1, 2), nn.BatchNorm1d(d_model), Transpose(1, 2)
+                Transpose(1, 2),
+                nn.BatchNorm1d(d_model),
+                Transpose(1, 2),
             )
-        return nn.LayerNorm(d_model)
+        if norm == NormType.LAYER_NORM:
+            return nn.LayerNorm(d_model)
+        raise ValueError(
+            f"Unknown norm {norm!r}; available: NormType.BATCH_NORM, " + "NormType.LAYER_NORM"
+        )
 
     def forward(
         self, src: torch.Tensor, prev: torch.Tensor | None = None
@@ -253,11 +280,14 @@ class TSTEncoderLayer(nn.Module):
         """Run one encoder layer.
 
         Args:
-            src (torch.Tensor): Input of shape ``[Batch, NumTokens, DModel]``.
-            prev (torch.Tensor | None): Previous layer's pre-softmax scores.
+            src (torch.Tensor): Input of shape ``[Batch, SeqLen, EmbeddingDim]``.
+            prev (torch.Tensor | None): Previous layer's pre-softmax scores of shape
+                ``[Batch, Heads, SeqLen, SeqLen]``, or None.
 
         Returns:
-            tuple[torch.Tensor, torch.Tensor | None]: Output tensor and scores.
+            tuple[torch.Tensor, torch.Tensor | None]: Output of shape
+            ``[Batch, SeqLen, EmbeddingDim]`` and pre-softmax scores of shape
+            ``[Batch, Heads, SeqLen, SeqLen]`` (None when ``res_attention`` is False).
         """
         if self.pre_norm:
             src = self.norm_attn(src)
@@ -267,15 +297,17 @@ class TSTEncoderLayer(nn.Module):
             src = self.norm_attn(src)
         if self.pre_norm:
             src = self.norm_ffn(src)
-        ffn_output = self.ff(src)
+        ffn_output = self.ff(
+            src
+        )  # [Batch, SeqLen, EmbeddingDim] -> [Batch, SeqLen, d_ff] -> [Batch, SeqLen, EmbeddingDim]
         src = src + self.dropout_ffn(ffn_output)
         if not self.pre_norm:
             src = self.norm_ffn(src)
         return src, scores
 
 
-class TSTEncoder(nn.Module):
-    """Stack of PatchTST encoder layers with optional residual attention."""
+class TransformerEncoder(nn.Module):
+    """Stack of transformer encoder layers with optional residual attention."""
 
     def __init__(
         self,
@@ -284,9 +316,9 @@ class TSTEncoder(nn.Module):
         d_ff: int,
         num_layers: int,
         dropout: float,
-        res_attention: bool = True,
+        res_attention: bool = False,
         pre_norm: bool = False,
-        norm: str = "BatchNorm",
+        norm: NormType = NormType.LAYER_NORM,
     ) -> None:
         """Initialize encoder stack.
 
@@ -298,13 +330,12 @@ class TSTEncoder(nn.Module):
             dropout (float): Dropout probability.
             res_attention (bool): Whether to enable residual attention scores.
             pre_norm (bool): Whether to apply normalization before sublayers.
-            norm (str): Normalization type.
+            norm (NormType): Normalization type, ``NormType.BATCH_NORM`` or ``NormType.LAYER_NORM``.
         """
         super().__init__()
-        self.res_attention = res_attention
         self.layers = nn.ModuleList(
             [
-                TSTEncoderLayer(
+                TransformerEncoderLayer(
                     d_model=d_model,
                     num_heads=num_heads,
                     d_ff=d_ff,
@@ -318,47 +349,16 @@ class TSTEncoder(nn.Module):
         )
 
     def forward(self, src: torch.Tensor) -> torch.Tensor:
-        """Run all encoder layers.
+        """Run all encoder layers, passing pre-softmax scores to the next layer.
 
         Args:
-            src (torch.Tensor): Input tokens of shape ``[Batch, NumTokens, DModel]``.
+            src (torch.Tensor): Input embeddings of shape ``[Batch, SeqLen, EmbeddingDim]``.
 
         Returns:
-            torch.Tensor: Encoded tokens, same shape.
+            torch.Tensor: Encoded embeddings of shape ``[Batch, SeqLen, EmbeddingDim]``.
         """
         output = src
         scores: torch.Tensor | None = None
         for layer in self.layers:
             output, scores = layer(output, prev=scores)
         return output
-
-
-def build_transformer_encoder(
-    d_model: int,
-    n_heads: int,
-    d_ff: int,
-    n_layers: int,
-    dropout: float,
-) -> TSTEncoder:
-    """Build a PatchTST-compatible encoder with official defaults.
-
-    Args:
-        d_model (int): Hidden dimension.
-        n_heads (int): Number of attention heads.
-        d_ff (int): Feed-forward hidden dimension.
-        n_layers (int): Number of encoder layers.
-        dropout (float): Dropout probability.
-
-    Returns:
-        TSTEncoder: Configured encoder module.
-    """
-    return TSTEncoder(
-        d_model=d_model,
-        num_heads=n_heads,
-        d_ff=d_ff,
-        num_layers=n_layers,
-        dropout=dropout,
-        res_attention=True,
-        pre_norm=False,
-        norm="BatchNorm",
-    )

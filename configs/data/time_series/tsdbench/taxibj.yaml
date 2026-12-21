@@ -1,0 +1,13 @@
+modality: time_series
+name: tsdbench_taxibj
+cache_dir: ./data/TSDBench/cache/tsdbench_taxibj
+batch_size: 64
+num_workers: 4
+window:
+  seq_len: 672
+  pred_len: 12
+  max_train_samples: 0
+  max_samples: 0
+normalization:
+  enabled: true
+  scope: global

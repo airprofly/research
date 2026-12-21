@@ -1,0 +1,13 @@
+modality: time_series
+name: weather
+cache_dir: ./data/cache/weather
+batch_size: 128
+num_workers: 4
+window:
+  seq_len: 512
+  pred_len: 96
+  max_train_samples: 0
+  max_samples: 0
+normalization:
+  enabled: true
+  scope: per_channel

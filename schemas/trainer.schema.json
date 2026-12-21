@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Trainer Config",
+  "description": "Hydra trainer config group (configs/trainer/*.yaml).",
+  "type": "object",
+  "properties": {
+    "epochs": {
+      "type": "integer",
+      "description": "Maximum number of training epochs (default 100)"
+    },
+    "patience": {
+      "type": "integer",
+      "description": "Early-stopping patience in epochs (default 10)"
+    },
+    "use_early_stopping": {
+      "type": "boolean",
+      "description": "Stop training early when patience is exhausted (default true).",
+      "markdownDescription": "**Early stopping** (default `true`)\n\n- `true`: stop when validation metric does not improve for `patience` epochs\n- `false`: train for all `epochs`; best checkpoint is still tracked"
+    },
+    "grad_clip_norm": {
+      "type": "number",
+      "description": "Gradient norm clipping threshold (default 1.0)"
+    },
+    "use_amp": {
+      "type": "boolean",
+      "description": "Mixed-precision training on CUDA. true = enable fp16 AMP when CUDA is available; false = full fp32.",
+      "markdownDescription": "**Mixed-precision training on CUDA** (default `true`)\n\n- `true`: enable fp16 AMP when CUDA is available\n- `false`: full fp32"
+    },
+    "eval_metric": {
+      "type": "string",
+      "description": "Metric key from task metrics monitored for early stopping and best-checkpoint selection (default mse; must be included in metrics).",
+      "markdownDescription": "**Monitored metric key** (default `mse`)\n\n- Must be included in `metrics`\n- Used for early stopping and best-checkpoint selection"
+    },
+    "monitor_mode": {
+      "type": "string",
+      "enum": [
+        "min",
+        "max"
+      ],
+      "description": "Early-stopping direction (default min).",
+      "enumDescriptions": [
+        "Smaller is better (e.g. mse)",
+        "Larger is better (e.g. accuracy)"
+      ]
+    },
+    "gradient_accumulation_steps": {
+      "type": "integer",
+      "description": "Number of micro-batches per optimizer step (default 1)"
+    }
+  }
+}

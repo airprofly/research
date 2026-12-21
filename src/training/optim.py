@@ -5,7 +5,12 @@ from torch import nn
 from torch.optim import Optimizer
 from torch.optim.lr_scheduler import LRScheduler
 
-from configs.config import OptimizerConfig, SchedulerConfig
+from src.config import (
+    OptimizerConfig,
+    OptimizerType,
+    SchedulerConfig,
+    SchedulerType,
+)
 
 
 def build_optimizer(model: nn.Module, optimizer_cfg: OptimizerConfig) -> Optimizer:
@@ -25,19 +30,19 @@ def build_optimizer(model: nn.Module, optimizer_cfg: OptimizerConfig) -> Optimiz
     if not params:
         raise ValueError("No trainable parameters found (all requires_grad=False)")
     name = optimizer_cfg.optimizer_type
-    if name == "adam":
+    if name == OptimizerType.ADAM:
         return torch.optim.Adam(
             params,
             lr=optimizer_cfg.lr,
             weight_decay=optimizer_cfg.weight_decay,
         )
-    if name == "adamw":
+    if name == OptimizerType.ADAMW:
         return torch.optim.AdamW(
             params,
             lr=optimizer_cfg.lr,
             weight_decay=optimizer_cfg.weight_decay,
         )
-    if name == "sgd":
+    if name == OptimizerType.SGD:
         return torch.optim.SGD(
             params,
             lr=optimizer_cfg.lr,
@@ -48,9 +53,7 @@ def build_optimizer(model: nn.Module, optimizer_cfg: OptimizerConfig) -> Optimiz
     )
 
 
-def build_scheduler(
-    optimizer: Optimizer, scheduler_cfg: SchedulerConfig
-) -> LRScheduler:
+def build_scheduler(optimizer: Optimizer, scheduler_cfg: SchedulerConfig) -> LRScheduler:
     """Build a learning-rate scheduler.
 
     Args:
@@ -64,18 +67,18 @@ def build_scheduler(
         ValueError: If the scheduler name is unsupported.
     """
     name = scheduler_cfg.scheduler_type
-    if name == "type3":
+    if name == SchedulerType.TYPE3:
         return torch.optim.lr_scheduler.LambdaLR(
             optimizer,
             lr_lambda=lambda epoch: 1.0 if epoch < 3 else 0.9 ** (epoch - 3),
         )
-    if name == "step":
+    if name == SchedulerType.STEP:
         return torch.optim.lr_scheduler.StepLR(
             optimizer,
             step_size=scheduler_cfg.step_size,
             gamma=scheduler_cfg.decay_gamma,
         )
-    if name == "none":
+    if name == SchedulerType.NONE:
         return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=lambda _: 1.0)
     raise ValueError(
         f"Unknown scheduler {scheduler_cfg.scheduler_type!r}; available: type3, step, none"

@@ -6,7 +6,7 @@ from torch import nn
 
 
 class Patchify(nn.Module):
-    """Split a 1-D series batch into patches following PatchTST padding rules."""
+    """Split a 1-D series batch into overlapping patches with replicate padding."""
 
     def __init__(self, patch_len: int, stride: int) -> None:
         """Initialize the patching layer.
@@ -54,10 +54,6 @@ class Patchify(nn.Module):
             torch.Tensor: Patches of shape ``[Batch, NumPatches, PatchLen]``.
         """
         pad = self.padding_length(x.shape[-1])
-        padded = F.pad(x, (0, pad), mode="replicate")  # [Batch, Length + Pad]
-        start_positions = range(0, padded.shape[-1] - self.patch_len + 1, self.stride)
-        patches = torch.stack(
-            [padded[:, start : start + self.patch_len] for start in start_positions],
-            dim=1,
-        )  # [Batch, NumPatches, PatchLen]
-        return patches
+        padded = F.pad(x, (0, pad), mode="replicate")  # [Batch, Length] -> [Batch, Length + Pad]
+        # [Batch, Length + Pad] -> [Batch, NumPatches, PatchLen] as a zero-copy view
+        return padded.unfold(1, self.patch_len, self.stride)

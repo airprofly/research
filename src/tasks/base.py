@@ -1,17 +1,21 @@
 """Task contract binding data, model, loss, metrics, and inference."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, TypeAlias
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 import torch
 from torch import nn
 
-from configs.config import TaskConfig
-from src.datasets.base import DataSource
+if TYPE_CHECKING:
+    from src.config.task import TaskConfig
+    from src.data.base import DataSource
 
-Batch: TypeAlias = dict[str, torch.Tensor]
+BatchT = TypeVar("BatchT")
+PredictionT = TypeVar("PredictionT")
 
 
 @dataclass
@@ -20,18 +24,18 @@ class StepOutput:
 
     Attributes:
         loss (torch.Tensor): Scalar loss tensor used for backpropagation.
-        metrics (dict[str, float]): Scalar metric values for this batch.
+        metrics (Mapping[str, torch.Tensor]): Scalar metric tensors for this batch.
     """
 
     loss: torch.Tensor
-    metrics: dict[str, float]
+    metrics: Mapping[str, torch.Tensor]
 
 
-class Task(ABC):
+class Task(ABC, Generic[BatchT, PredictionT]):
     """Abstract base for tasks such as forecasting, diffusion, or VLM generation."""
 
     def __init__(self, task_cfg: TaskConfig, data_source: DataSource) -> None:
-        """Store task configuration and the data source used for transforms.
+        """Store task configuration and the data source used for inverse transforms.
 
         Args:
             task_cfg (TaskConfig): Concrete task configuration dataclass.
@@ -41,37 +45,56 @@ class Task(ABC):
         self.data_source = data_source
 
     @abstractmethod
-    def training_step(self, model: nn.Module, batch: Batch) -> StepOutput:
+    def metric_names(self) -> tuple[str, ...]:
+        """Return the scalar metric names emitted by this task.
+
+        Returns:
+            tuple[str, ...]: Metric names matching keys in ``StepOutput.metrics``.
+        """
+
+    @abstractmethod
+    def batch_size(self, batch: BatchT) -> int:
+        """Return the number of samples in a batch.
+
+        Args:
+            batch (BatchT): Batch produced by the data loader.
+
+        Returns:
+            int: Number of samples in the batch.
+        """
+
+    @abstractmethod
+    def training_step(self, model: nn.Module, batch: BatchT) -> StepOutput:
         """Compute loss and metrics for one training batch.
 
         Args:
             model (nn.Module): Model being trained.
-            batch (Batch): Batch dictionary from the data loader.
+            batch (BatchT): Batch from the data loader.
 
         Returns:
             StepOutput: Loss tensor and scalar metrics.
         """
 
     @abstractmethod
-    def evaluation_step(self, model: nn.Module, batch: Batch) -> StepOutput:
+    def evaluation_step(self, model: nn.Module, batch: BatchT) -> StepOutput:
         """Compute loss and metrics for one evaluation batch.
 
         Args:
             model (nn.Module): Model being evaluated.
-            batch (Batch): Batch dictionary from the data loader.
+            batch (BatchT): Batch from the data loader.
 
         Returns:
             StepOutput: Loss tensor and scalar metrics.
         """
 
     @abstractmethod
-    def predict(self, model: nn.Module, batch: Batch) -> Mapping[str, Any]:
+    def predict(self, model: nn.Module, batch: BatchT) -> PredictionT:
         """Run inference on one batch and return predictions with metrics.
 
         Args:
             model (nn.Module): Model used for inference.
-            batch (Batch): Batch dictionary from the data loader.
+            batch (BatchT): Batch from the data loader.
 
         Returns:
-            Mapping[str, Any]: Prediction outputs and metrics.
+            PredictionT: Prediction outputs and metrics.
         """
