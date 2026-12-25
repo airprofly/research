@@ -51,6 +51,10 @@ class PatchTSTConfig(ModelConfig):
         revin_affine (bool): Whether RevIN learns affine weight and bias, default False;
             effective only when ``use_revin`` is True.
         channel_independent (bool): Whether channels share weights independently, default True.
+        use_sdpa (bool): Whether to use ``scaled_dot_product_attention`` in the
+            transformer encoder, default True; mutually exclusive with ``res_attention``.
+        res_attention (bool): Whether to add previous layers' pre-softmax scores in
+            attention, default False; mutually exclusive with ``use_sdpa``.
     """
 
     name: Literal["patchtst"] = "patchtst"
@@ -65,6 +69,12 @@ class PatchTSTConfig(ModelConfig):
     use_revin: bool = True
     revin_affine: bool = False
     channel_independent: bool = True
+    use_sdpa: bool = True
+    res_attention: bool = False
+
+    def __post_init__(self) -> None:
+        if self.use_sdpa and self.res_attention:
+            raise ValueError("use_sdpa and res_attention cannot both be True")
 
     def checkpoint_tags(self) -> list[str]:
         """Return size tags included in checkpoint filenames.

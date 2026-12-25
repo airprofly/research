@@ -131,7 +131,7 @@ class _ScaledDotProductAttention(nn.Module):
 
 
 class _MultiheadAttention(nn.Module):
-    """Multi-head attention with residual attention support."""
+    """Multi-head attention with optional SDPA and residual attention support."""
 
     def __init__(
         self,
@@ -140,6 +140,7 @@ class _MultiheadAttention(nn.Module):
         attn_dropout: float = 0.0,
         proj_dropout: float = 0.0,
         res_attention: bool = False,
+        use_sdpa: bool = False,
     ) -> None:
         """Initialize multi-head attention.
 
@@ -149,13 +150,22 @@ class _MultiheadAttention(nn.Module):
             attn_dropout (float): Dropout on attention weights.
             proj_dropout (float): Dropout on output projection.
             res_attention (bool): Whether to enable residual attention scores.
+            use_sdpa (bool): Whether to use ``scaled_dot_product_attention``;
+                requires ``res_attention=False``.
+
+        Raises:
+            ValueError: If ``d_model`` is not divisible by ``num_heads``, or if
+                ``use_sdpa`` and ``res_attention`` are both enabled.
         """
         super().__init__()
         if d_model % num_heads != 0:
             raise ValueError(f"d_model ({d_model}) must be divisible by num_heads ({num_heads})")
+        if use_sdpa and res_attention:
+            raise ValueError("use_sdpa requires res_attention=False")
         self.num_heads = num_heads
         self.head_dim = d_model // num_heads
         self.res_attention = res_attention
+        self.use_sdpa = use_sdpa
         self.query = nn.Linear(d_model, self.head_dim * num_heads)
         self.key = nn.Linear(d_model, self.head_dim * num_heads)
         self.value = nn.Linear(d_model, self.head_dim * num_heads)
@@ -191,7 +201,18 @@ class _MultiheadAttention(nn.Module):
         v = (
             self.value(query).view(batch_size, -1, self.num_heads, self.head_dim).transpose(1, 2)
         )  # [Batch, SeqLen, EmbeddingDim] -> [Batch, SeqLen, Heads, HeadDim] -> [Batch, Heads, SeqLen, HeadDim]
-        output, scores = self.attention(q, k, v, prev=prev)
+        if self.use_sdpa:
+            dropout_p = self.attention.attn_dropout.p if self.training else 0.0
+            output = F.scaled_dot_product_attention(
+                q,
+                k.transpose(-2, -1),
+                v,
+                dropout_p=dropout_p,
+                is_causal=False,
+            )
+            scores = None
+        else:
+            output, scores = self.attention(q, k, v, prev=prev)
         output = (
             output.transpose(1, 2).contiguous().view(batch_size, -1, self.num_heads * self.head_dim)
         )  # [Batch, Heads, SeqLen, HeadDim] -> [Batch, SeqLen, Heads, HeadDim] -> [Batch, SeqLen, EmbeddingDim]
@@ -212,6 +233,7 @@ class TransformerEncoderLayer(nn.Module):
         res_attention: bool = False,
         pre_norm: bool = False,
         norm: NormType = NormType.LAYER_NORM,
+        use_sdpa: bool = False,
     ) -> None:
         """Initialize encoder layer.
 
@@ -224,6 +246,7 @@ class TransformerEncoderLayer(nn.Module):
             res_attention (bool): Whether to enable residual attention scores.
             pre_norm (bool): Whether to apply normalization before sublayers.
             norm (NormType): Normalization type, ``NormType.BATCH_NORM`` or ``NormType.LAYER_NORM``.
+            use_sdpa (bool): Whether to use ``scaled_dot_product_attention`` in self-attention.
         """
         super().__init__()
         self.pre_norm = pre_norm
@@ -233,6 +256,7 @@ class TransformerEncoderLayer(nn.Module):
             attn_dropout=0.0,
             proj_dropout=dropout,
             res_attention=res_attention,
+            use_sdpa=use_sdpa,
         )
         self.dropout_attn = nn.Dropout(dropout)
         self.dropout_ffn = nn.Dropout(dropout)
@@ -319,6 +343,7 @@ class TransformerEncoder(nn.Module):
         res_attention: bool = False,
         pre_norm: bool = False,
         norm: NormType = NormType.LAYER_NORM,
+        use_sdpa: bool = False,
     ) -> None:
         """Initialize encoder stack.
 
@@ -331,8 +356,15 @@ class TransformerEncoder(nn.Module):
             res_attention (bool): Whether to enable residual attention scores.
             pre_norm (bool): Whether to apply normalization before sublayers.
             norm (NormType): Normalization type, ``NormType.BATCH_NORM`` or ``NormType.LAYER_NORM``.
+            use_sdpa (bool): Whether to use ``scaled_dot_product_attention`` in
+                self-attention; requires ``res_attention=False``.
+
+        Raises:
+            ValueError: If ``use_sdpa`` and ``res_attention`` are both enabled.
         """
         super().__init__()
+        if use_sdpa and res_attention:
+            raise ValueError("use_sdpa requires res_attention=False")
         self.layers = nn.ModuleList(
             [
                 TransformerEncoderLayer(
@@ -343,6 +375,7 @@ class TransformerEncoder(nn.Module):
                     res_attention=res_attention,
                     pre_norm=pre_norm,
                     norm=norm,
+                    use_sdpa=use_sdpa,
                 )
                 for _ in range(num_layers)
             ]
