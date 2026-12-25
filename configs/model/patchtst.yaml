@@ -10,3 +10,5 @@ prediction_head_dropout: 0.0
 use_revin: true
 revin_affine: false
 channel_independent: true
+use_sdpa: false
+res_attention: true

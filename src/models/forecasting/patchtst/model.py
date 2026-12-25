@@ -54,9 +54,10 @@ class PatchTST(BaseModel):
             d_ff=model_cfg.ff_hidden_dim,
             num_layers=model_cfg.num_layers,
             dropout=model_cfg.encoder_dropout,
-            res_attention=True,
+            res_attention=model_cfg.res_attention,
             pre_norm=False,
             norm=NormType.BATCH_NORM,
+            use_sdpa=model_cfg.use_sdpa,
         )
         self.head = FlattenHead(
             num_tokens=num_patches,
